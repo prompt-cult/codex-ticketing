@@ -62,7 +62,7 @@ local MCP_VERSION = "2024-11-05"
 local STREAMABLE_HTTP_VERSION = "2025-03-26"
 local SUPPORTED_PROTOCOL_VERSIONS = { STREAMABLE_HTTP_VERSION, MCP_VERSION }
 local SERVER_NAME = "codex-ticketing"
-local SERVER_VERSION = "0.2.0"
+local SERVER_VERSION = "0.3.0"
 
 local EMPTY_OBJECT = setmetatable({}, { __jsontype = "object" })
 
@@ -845,6 +845,30 @@ local function route_request(client, request)
         end
         local page = ui.render(ui_session_id)
         socket.write(client, http.response(200, { ["Content-Type"] = "text/html; charset=utf-8" }, page, CORS, false))
+        return "close"
+    end
+
+    local ui_assets = {
+        ["/ui/assets/ticket-ui.mjs"] = "app/web/ticket-ui.mjs",
+        ["/ui/assets/ticket-api.mjs"] = "app/web/ticket-api.mjs",
+        ["/ui/assets/structural-freeze.mjs"] = "app/web/structural-freeze.mjs",
+        ["/ui/assets/validators.mjs"] = "app/web/validators.mjs",
+        ["/ui/assets/generated/ticket.mjs"] = "app/web/generated/ticket.mjs",
+        ["/ui/assets/generated/ticket-comment.mjs"] = "app/web/generated/ticket-comment.mjs",
+    }
+    local asset_path = ui_assets[request.path]
+    if asset_path and request.method == "GET" then
+        local asset = io.open(asset_path, "rb")
+        if not asset then
+            socket.write(client, http.response(404, { ["Content-Type"] = "text/plain; charset=utf-8" }, "UI asset not found", CORS, false))
+        else
+            local body = asset:read("*a")
+            asset:close()
+            socket.write(client, http.response(200, {
+                ["Content-Type"] = "text/javascript; charset=utf-8",
+                ["Cache-Control"] = "no-cache",
+            }, body, CORS, false))
+        end
         return "close"
     end
 

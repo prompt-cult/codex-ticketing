@@ -31,8 +31,9 @@ recover in one call.
   tag v0.20.0-issue024; MCP 2025-03-26 Streamable HTTP + 2024-11-05 SSE).
 - `app/store.lua` — SQLite ticket store (`lunet.sqlite3`, WAL, separate DB).
 - `app/ui.lua` — compact session-scoped todo UI at `GET /ui/<session_id>/`
-  (or all sessions at `/ui`) + JSON API `GET/POST /api/tickets` and a
-  per-session display-order endpoint.
+  (or all sessions at `/ui`). Its vanilla modules live in `app/web/`; ticket
+  rows and drill-down comments are validated against RFC 8927 JTD schemas
+  before display, with generated validators in `app/web/generated/`.
 - `.lunet/$(LUNET_VERSION)/` — pinned Lunet runtime (fetched, never committed).
 - `plugin.json` / `mcp.json` / `skills/` / `.agents/plugins/marketplace.json`
   — Codex plugin packaging.
@@ -98,6 +99,8 @@ files stay where they are — point `TICKETS_DB` at an old file to read it.
 ./test/test_mcp_flow.sh   # full MCP flow (initialize, tools, add/get/list/comment/status, error envelopes)
 curl http://127.0.0.1:8080/ui      # all sessions
 # In a browser: http://127.0.0.1:8080/ui/SESSION_ID/ for one session
+make ui-init              # one-time pinned validator/checker setup
+make ui-check             # generated validators, boundary tests, JSDoc typecheck
 ```
 
 To run the server as a managed background daemon, use the skill's wrapper

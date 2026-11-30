@@ -1,5 +1,11 @@
 # codex-ticketing @VERSION@
 
+## Highlights
+
+- Compact session todo view with saved display ordering and keyboard controls.
+- Opening ticket Details fetches comments on demand.
+- Browser ticket and comment payloads validate against RFC 8927 JTD schemas.
+
 A ticketing plugin for Codex agents: immutable tickets, append-only comments,
 status-only mutation, session-scoped ownership — a local MCP server built on
 the upstream [lua-lunet/lunet](https://github.com/lua-lunet/lunet) runtime

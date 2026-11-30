@@ -19,18 +19,21 @@ local template = [[<!doctype html>
   .scope { color:var(--mut); font-size:11px; margin-left:7px; }
   .actions { display:flex; align-items:center; gap:7px; }
   details.pop { position:relative; }
-  details.pop > summary { list-style:none; cursor:pointer; color:var(--mut); border:1px solid var(--line); border-radius:5px; padding:4px 8px; white-space:nowrap; }
-  details.pop > summary::-webkit-details-marker { display:none; }
+  details.pop > summary { list-style:none; cursor:pointer; color:var(--mut); border:1px solid var(--line); border-radius:5px; padding:4px 8px; min-height:28px; display:flex; align-items:center; white-space:nowrap; }
+  details.pop > summary::-webkit-details-marker, .rowdetails summary::-webkit-details-marker { display:none; }
   details.pop[open] > summary { color:var(--tx); }
   .popover { position:absolute; z-index:2; right:0; top:29px; width:min(360px, calc(100vw - 28px)); padding:9px; background:var(--panel); border:1px solid var(--line); border-radius:7px; box-shadow:0 8px 24px #0008; }
   .fields { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-  input, select, textarea, button { color:var(--tx); background:#101216; border:1px solid var(--line); border-radius:4px; font:inherit; padding:5px 7px; }
+  input, select, textarea, button { color:var(--tx); background:#101216; border:1px solid var(--line); border-radius:4px; font:inherit; padding:5px 7px; min-height:26px; }
   input, select { min-width:0; }
   textarea { width:100%; min-height:64px; resize:vertical; margin:6px 0; }
   button { cursor:pointer; }
   button:hover:not(:disabled), a:hover { color:white; border-color:#59667a; }
   button:disabled { opacity:.3; cursor:default; }
-  .primary { border-color:#42608a; color:#b9d3ff; }
+  :focus-visible { outline:2px solid #a9caff; outline-offset:2px; }
+  .skip { position:absolute; left:-10000px; top:0; background:var(--panel); padding:8px; z-index:4; }
+  .skip:focus { left:8px; }
+  .primary { border-color:#42608a; color:#b9d3ff; min-height:44px; }
   a { color:var(--mut); text-decoration:none; font-size:11px; }
   .hint { color:var(--mut); font-size:11px; margin-top:7px; }
   .notice { min-height:17px; color:var(--mut); font-size:11px; padding:1px 2px 4px; }
@@ -38,15 +41,14 @@ local template = [[<!doctype html>
   .list { border-top:1px solid var(--line); }
   .row { min-height:32px; display:grid; grid-template-columns:26px 30px 82px minmax(0,1fr) auto; align-items:center; gap:6px; border-bottom:1px solid var(--line); }
   .move { display:flex; flex-direction:column; align-items:center; gap:0; }
-  .move button { border:0; background:transparent; padding:0 4px; color:var(--mut); line-height:12px; font-size:12px; }
+  .move button { border:0; background:transparent; padding:2px 4px; color:var(--mut); line-height:12px; font-size:12px; min-width:26px; min-height:24px; }
   .seq, .id { color:var(--mut); font-size:11px; font-variant-numeric:tabular-nums; }
   .status { font-size:10px; white-space:nowrap; }
   .status.pending { color:var(--amber); } .status.in_progress { color:var(--blue); }
   .status.completed { color:var(--green); } .status.cancelled, .status.superseded { color:var(--mut); }
   .todo { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .rowdetails { color:var(--mut); font-size:11px; }
-  .rowdetails summary { cursor:pointer; padding:4px 5px; list-style:none; }
-  .rowdetails summary::-webkit-details-marker { display:none; }
+  .rowdetails summary { cursor:pointer; padding:6px 5px; list-style:none; min-height:26px; }
   .body { grid-column:1 / -1; padding:0 12px 9px 68px; color:#b4bbc8; white-space:pre-wrap; overflow-wrap:anywhere; }
   .meta { margin-top:5px; color:var(--mut); font-size:10px; }
   .comments { margin-top:7px; border-top:1px solid var(--line); }
@@ -54,19 +56,20 @@ local template = [[<!doctype html>
   .comment-text { margin-top:2px; color:#cbd1dc; white-space:pre-wrap; overflow-wrap:anywhere; }
   .empty { color:var(--mut); padding:16px 4px; }
   @media (max-width:600px) {
-    .wrap { padding:8px 9px 20px; } .row { grid-template-columns:22px 24px 74px minmax(0,1fr) auto; gap:4px; }
+    .wrap { padding:8px 9px 20px; } .row { grid-template-columns:26px 24px 74px minmax(0,1fr) auto; gap:4px; }
     header { align-items:center; } header > div { min-width:0; flex:1; }
     .scope { display:block; margin:2px 0 0; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .actions { flex-shrink:0; gap:4px; }
-    .body { padding-left:52px; }
+    .actions { flex-shrink:0; gap:4px; } .body { padding-left:52px; }
   }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior:auto !important; } }
+  @media (forced-colors: active) { :focus-visible { outline:2px solid CanvasText; } }
 </style>
 </head>
-<body>
-<main class="wrap">
-  <header>
+<body data-session-id="__SESSION_ID_ATTR__">
+<a class="skip" href="#list">Skip to tickets</a>
+<header class="wrap">
     <div><h1>Tickets</h1><span class="scope" id="scope"></span></div>
-    <nav class="actions">
+    <nav class="actions" aria-label="Ticket list controls">
       <a id="allLink" href="/ui/">All tickets</a>
       <details class="pop">
         <summary>Filter</summary>
@@ -79,111 +82,33 @@ local template = [[<!doctype html>
             <option value="">All types</option><option>task</option><option>bug</option><option>feature</option><option>chore</option><option>milestone</option><option>unknown</option>
           </select>
           <input id="filterSession" placeholder="Session ID" aria-label="Session ID">
-          <button onclick="loadTickets()">Apply</button><button onclick="clearFilters()">Clear</button>
+          <button id="applyFilters" type="button">Apply</button><button id="clearFilters" type="button">Clear</button>
         </div>
       </details>
       <details class="pop">
         <summary>+ Add</summary>
         <div class="popover">
-          <div class="fields"><input id="newTodo" placeholder="One-line todo" style="flex:1"><select id="newType"><option>task</option><option>bug</option><option>feature</option><option>chore</option><option>milestone</option><option>unknown</option></select></div>
-          <textarea id="newBody" placeholder="Details (optional)"></textarea>
-          <div class="fields"><input id="newSession" placeholder="Session ID" style="flex:1"><button class="primary" onclick="createTicket()">Create</button></div>
+          <div class="fields"><input id="newTodo" placeholder="One-line todo" aria-label="One-line todo" style="flex:1"><select id="newType" aria-label="Ticket type"><option>task</option><option>bug</option><option>feature</option><option>chore</option><option>milestone</option><option>unknown</option></select></div>
+          <textarea id="newBody" placeholder="Details (optional)" aria-label="Details"></textarea>
+          <div class="fields"><input id="newSession" placeholder="Session ID" aria-label="Session ID" style="flex:1"><button class="primary" id="createTicket" type="button">Create</button></div>
           <div class="hint" id="newSessionHint"></div>
         </div>
       </details>
     </nav>
-  </header>
-  <div id="notice" class="notice" aria-live="polite"></div>
+</header>
+<main class="wrap">
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
   <section class="list" id="list" aria-label="Tickets"></section>
   <div id="empty" class="empty" hidden>No tickets in this view.</div>
 </main>
-<script>
-const SESSION_ID = __SESSION_ID_JSON__;
-let currentRows = [];
-const api = (path, options) => fetch(path, options).then(async r => {
-  const body = await r.json();
-  if (!r.ok) throw new Error(body.error?.message || `${r.status} ${r.statusText}`);
-  return body;
-});
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function setNotice(message, error=false){ const el=document.getElementById('notice'); el.textContent=message||''; el.classList.toggle('error',error); }
-function currentSession(){ return SESSION_ID || document.getElementById('filterSession').value.trim(); }
-function hasFilter(){ return !!document.getElementById('filterStatus').value || !!document.getElementById('filterType').value; }
-function setup(){
-  document.getElementById('scope').textContent = SESSION_ID ? `session ${SESSION_ID.slice(0,8)}` : 'all sessions';
-  document.getElementById('scope').title = SESSION_ID || '';
-  document.getElementById('allLink').hidden = !SESSION_ID;
-  document.getElementById('filterSession').hidden = !!SESSION_ID;
-  document.getElementById('newSession').hidden = !!SESSION_ID;
-  document.getElementById('newSessionHint').textContent = SESSION_ID ? `New ticket will belong to this session.` : 'Choose a session ID to create a ticket.';
-  loadTickets();
-}
-function clearFilters(){ document.getElementById('filterStatus').value=''; document.getElementById('filterType').value=''; if(!SESSION_ID) document.getElementById('filterSession').value=''; loadTickets(); }
-async function loadTickets(){
-  const sid=currentSession(), status=document.getElementById('filterStatus').value, type=document.getElementById('filterType').value;
-  const q=new URLSearchParams(); if(sid) q.set('session_id',sid); q.set('all','true');
-  if(status==='open') q.set('statuses','pending,in_progress'); else if(status) q.set('status',status);
-  if(type) q.set('type',type); if(sid) q.set('display_order','true');
-  if(sid && SESSION_ID) q.delete('all');
-  try {
-    currentRows=await api('/api/tickets?'+q.toString());
-    setNotice(SESSION_ID && hasFilter() ? 'Moves reorder the tickets currently matching these filters.' : '');
-    render();
-  } catch(e){ setNotice('Could not load tickets: '+e.message,true); }
-}
-function render(){
-  const list=document.getElementById('list'); list.replaceChildren();
-  document.getElementById('empty').hidden=currentRows.length>0;
-  const canMove=!!SESSION_ID;
-  currentRows.forEach((t,i)=>{
-    const row=document.createElement('article'); row.className='row';
-    const prev=currentRows[i-1], next=currentRows[i+1];
-    const up=canMove && !!prev, down=canMove && !!next;
-    row.innerHTML=`<div class="move"><button aria-label="Move up" title="Move up" ${up?'':'disabled'} onclick="moveTicket(${t.id},${prev?.id||0},'up')">▲</button><button aria-label="Move down" title="Move down" ${down?'':'disabled'} onclick="moveTicket(${t.id},${next?.id||0},'down')">▼</button></div>
-      <span class="seq">${String(i+1).padStart(2,'0')}</span><span class="status ${esc(t.status)}">${esc(t.status.replace('_',' '))}</span>
-      <div class="todo" title="${esc(t.todo)}"><span class="id">#${t.id}</span> &nbsp;${esc(t.todo)}</div>
-      <details class="rowdetails" ontoggle="if(this.open)loadComments(this,${t.id})"><summary>Details</summary><div class="body"><strong>${esc(t.todo)}</strong>${t.md_content?`\n\n${esc(t.md_content)}`:''}${!SESSION_ID?`<div class="meta">Session: ${esc(t.session_id)}</div>`:''}<div class="meta">${esc(t.type)} · created ${esc((t.created_at||'').slice(0,16))} · updated ${esc((t.updated_at||'').slice(0,16))}</div><div class="comments" aria-live="polite">Open Details to load comments.</div></div></details>`;
-    list.appendChild(row);
-  });
-}
-async function moveTicket(id,neighbor_id,direction){
-  if(!SESSION_ID || !neighbor_id) return;
-  const status=document.getElementById('filterStatus').value, type=document.getElementById('filterType').value;
-  const order={session_id:SESSION_ID,id,neighbor_id,direction};
-  if(status==='open') order.statuses=['pending','in_progress']; else if(status) order.status=status;
-  if(type) order.type=type;
-  try { await api('/api/tickets/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(order)}); await loadTickets(); }
-  catch(e){ setNotice(e.message,true); await loadTickets(); }
-}
-async function loadComments(details,id){
-  if(details.dataset.commentsLoaded==='true' || details.dataset.commentsLoading==='true') return;
-  details.dataset.commentsLoading='true';
-  const box=details.querySelector('.comments'); box.textContent='Loading comments…';
-  try {
-    const comments=await api(`/api/tickets/${id}/comments`);
-    box.innerHTML=comments.length ? comments.map(c=>`<div class="comment"><div class="meta">${esc(c.created_at)} · ${esc(c.author_session_id)}</div><div class="comment-text">${esc(c.content)}</div></div>`).join('') : '<div class="meta">No comments.</div>';
-    details.dataset.commentsLoaded='true';
-  } catch(e) { box.textContent='Could not load comments: '+e.message; }
-  delete details.dataset.commentsLoading;
-}
-async function createTicket(){
-  const session_id=SESSION_ID || document.getElementById('newSession').value.trim();
-  const todo=document.getElementById('newTodo').value.trim();
-  if(!session_id){ setNotice('Enter a session ID first.',true); return; }
-  if(!todo){ setNotice('Enter a todo.',true); return; }
-  try { await api('/api/tickets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({todo,md_content:document.getElementById('newBody').value,session_id,type:document.getElementById('newType').value})});
-    document.getElementById('newTodo').value=''; document.getElementById('newBody').value=''; document.querySelectorAll('details.pop[open]').forEach(d=>d.open=false); setNotice('Ticket created.'); await loadTickets();
-  } catch(e){ setNotice('Could not create ticket: '+e.message,true); }
-}
-setup();
-</script>
+<script type="module" src="/ui/assets/ticket-ui.mjs"></script>
 </body>
 </html>]]
 
 function M.render(session_id)
-  local encoded = '""'
-  if session_id then encoded = require("lunet.jsonic").encode(session_id) end
-  return template:gsub("__SESSION_ID_JSON__", function() return encoded end)
+  local escaped = tostring(session_id or "")
+  escaped = escaped:gsub("&", "&amp;"):gsub('"', "&quot;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+  return template:gsub("__SESSION_ID_ATTR__", function() return escaped end)
 end
 
 return M

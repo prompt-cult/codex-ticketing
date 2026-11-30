@@ -6,7 +6,7 @@
 - [x] 82: Redesign ticket UI as a compact session-scoped reorderable todo list.
 - [x] 83: Review API and SQLite design for session-scoped ticket ordering.
 - [x] 84: Review current ticket UI and propose compact reorderable todo layout.
-- [ ] 85: Add regression coverage for session UI filtering and saved ticket ordering.
-- [ ] 86: Reconcile plugin startup, port, database, and UI instructions across docs.
-- [ ] 87: Make ticket reordering accessible by keyboard and screen readers.
-- [ ] 88: Show ticket comments in the session UI Details panel.
+- [x] 85: Add regression coverage for session UI filtering and saved ticket ordering.
+- [x] 86: Reconcile plugin startup, port, database, and UI instructions across docs.
+- [x] 87: Make ticket reordering accessible by keyboard and screen readers.
+- [x] 88: Show ticket comments in the session UI Details panel.
