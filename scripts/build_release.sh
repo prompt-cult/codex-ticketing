@@ -26,6 +26,12 @@ set -euo pipefail
 
 LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
 LUNET_REPO="lua-lunet/lunet"
+API_HEADERS=()
+if [ -n "${GH_TOKEN:-}" ]; then
+  API_HEADERS=(-H "Authorization: Bearer ${GH_TOKEN}")
+elif [ -n "${GITHUB_TOKEN:-}" ]; then
+  API_HEADERS=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+fi
 PLATFORM=${1:?usage: build_release.sh <macos|linux-amd64|linux-arm64|windows-amd64>}
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/.tmp/dist"
@@ -48,7 +54,7 @@ if [ ! -f "$ARCHIVE" ]; then
     "https://github.com/${LUNET_REPO}/releases/download/${LUNET_VERSION}/${ASSET}"
 fi
 echo "[release] verifying digest for $ASSET"
-EXPECTED=$(curl -fsSL --max-time 30 \
+EXPECTED=$(curl -fsSL "${API_HEADERS[@]}" --max-time 30 \
   "https://api.github.com/repos/${LUNET_REPO}/releases/tags/${LUNET_VERSION}" \
   | python3 -c "
 import json, sys

@@ -14,6 +14,12 @@ set -euo pipefail
 
 LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
 LUNET_REPO="lua-lunet/lunet"
+API_HEADERS=()
+if [ -n "${GH_TOKEN:-}" ]; then
+  API_HEADERS=(-H "Authorization: Bearer ${GH_TOKEN}")
+elif [ -n "${GITHUB_TOKEN:-}" ]; then
+  API_HEADERS=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+fi
 
 PLATFORM=${1:-}
 if [ -z "$PLATFORM" ]; then
@@ -36,7 +42,7 @@ esac
 
 DEST=${2:-".lunet/${LUNET_VERSION}"}
 
-EXPECTED=$(curl -fsSL --connect-timeout 15 --max-time 30 \
+EXPECTED=$(curl -fsSL "${API_HEADERS[@]}" --connect-timeout 15 --max-time 30 \
   "https://api.github.com/repos/${LUNET_REPO}/releases/tags/${LUNET_VERSION}" \
   | python3 -c "
 import json, sys
