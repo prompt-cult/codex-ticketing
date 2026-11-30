@@ -1,0 +1,11 @@
+{
+  "elements": {
+    "properties": {
+      "id": { "type": "uint32" },
+      "ticket_id": { "type": "uint32" },
+      "created_at": { "type": "string" },
+      "content": { "type": "string" },
+      "author_session_id": { "type": "string" }
+    }
+  }
+}

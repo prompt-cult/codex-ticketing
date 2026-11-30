@@ -62,7 +62,7 @@ local MCP_VERSION = "2024-11-05"
 local STREAMABLE_HTTP_VERSION = "2025-03-26"
 local SUPPORTED_PROTOCOL_VERSIONS = { STREAMABLE_HTTP_VERSION, MCP_VERSION }
 local SERVER_NAME = "codex-ticketing"
-local SERVER_VERSION = "0.2.0"
+local SERVER_VERSION = "0.3.0"
 
 local EMPTY_OBJECT = setmetatable({}, { __jsontype = "object" })
 
@@ -837,13 +837,54 @@ local function route_request(client, request)
     end
 
     -- Local web UI + JSON API (non-MCP HTTP surface)
-    if request.path == "/ui" and request.method == "GET" then
-        socket.write(client, http.response(200, { ["Content-Type"] = "text/html; charset=utf-8" }, ui.html, CORS, false))
+    local ui_session_id = request.path:match("^/ui/([^/]+)/?$")
+    if (request.path == "/ui" or request.path == "/ui/" or ui_session_id) and request.method == "GET" then
+        if ui_session_id and not ui_session_id:match("^[%w_.%-]+$") then
+            socket.write(client, http.response(400, { ["Content-Type"] = "text/plain" }, "invalid session id", CORS, false))
+            return "close"
+        end
+        local page = ui.render(ui_session_id)
+        socket.write(client, http.response(200, { ["Content-Type"] = "text/html; charset=utf-8" }, page, CORS, false))
+        return "close"
+    end
+
+    local ui_assets = {
+        ["/ui/assets/ticket-ui.mjs"] = "app/web/ticket-ui.mjs",
+        ["/ui/assets/ticket-api.mjs"] = "app/web/ticket-api.mjs",
+        ["/ui/assets/structural-freeze.mjs"] = "app/web/structural-freeze.mjs",
+        ["/ui/assets/validators.mjs"] = "app/web/validators.mjs",
+        ["/ui/assets/generated/ticket.mjs"] = "app/web/generated/ticket.mjs",
+        ["/ui/assets/generated/ticket-comment.mjs"] = "app/web/generated/ticket-comment.mjs",
+    }
+    local asset_path = ui_assets[request.path]
+    if asset_path and request.method == "GET" then
+        local asset = io.open(asset_path, "rb")
+        if not asset then
+            socket.write(client, http.response(404, { ["Content-Type"] = "text/plain; charset=utf-8" }, "UI asset not found", CORS, false))
+        else
+            local body = asset:read("*a")
+            asset:close()
+            socket.write(client, http.response(200, {
+                ["Content-Type"] = "text/javascript; charset=utf-8",
+                ["Cache-Control"] = "no-cache",
+            }, body, CORS, false))
+        end
         return "close"
     end
 
     if request.path == "/api/stats" and request.method == "GET" then
         socket.write(client, http.json_response(200, store.stats(store), CORS, false))
+        return "close"
+    end
+
+    local comment_ticket_id = request.path:match("^/api/tickets/(%d+)/comments$")
+    if comment_ticket_id and request.method == "GET" then
+        local id = tonumber(comment_ticket_id)
+        if not store.get(store, id) then
+            socket.write(client, http.json_response(404, { error = { code = "E_NO_TICKET", message = "no ticket with number " .. id } }, CORS, false))
+        else
+            socket.write(client, http.json_response(200, store.comments(store, id), CORS, false))
+        end
         return "close"
     end
 
@@ -856,6 +897,11 @@ local function route_request(client, request)
                 args.all = nil
             end
             if q.status and q.status ~= "" then args.status = q.status end
+            if q.statuses and q.statuses ~= "" then
+                local ss = {}
+                for s in q.statuses:gmatch("[^,]+") do ss[#ss + 1] = s end
+                args.statuses = ss
+            end
             if q.type and q.type ~= "" then args.type = q.type end
             if q.types and q.types ~= "" then
                 local ts = {}
@@ -863,6 +909,7 @@ local function route_request(client, request)
                 args.types = ts
             end
             if q.include_deleted == "true" then args.include_deleted = true end
+            if q.display_order == "true" then args.display_order = true end
             local rows, err = store.list(store, args)
             if rows == nil then
                 socket.write(client, http.json_response(400, { error = err }, CORS, false))
@@ -888,6 +935,26 @@ local function route_request(client, request)
             end
             return "close"
         end
+    end
+
+    if request.path == "/api/tickets/order" and request.method == "POST" then
+        if not request.body or request.body == "" then
+            socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "empty body" } }, CORS, false))
+            return "close"
+        end
+        local ok, args = pcall(jsonic.decode, request.body)
+        if not ok or type(args) ~= "table" then
+            socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "invalid JSON" } }, CORS, false))
+            return "close"
+        end
+        local moved, err = store.move_ui(store, args)
+        if not moved then
+            local status = err.code == "E_ORDER_STALE" and 409 or 400
+            socket.write(client, http.json_response(status, { error = err }, CORS, false))
+        else
+            socket.write(client, http.json_response(200, { ok = true }, CORS, false))
+        end
+        return "close"
     end
 
     if request.path == "/sse" and request.method == "GET" then

@@ -116,6 +116,22 @@ local function migrate(db)
     );
   ]])
 
+  -- Display order is UI metadata, kept separate from immutable ticket rows.
+  -- Existing tickets begin in creation order; gaps are allowed and make
+  -- adjacent moves cheap without changing ticket contents or status.
+  sqlite3.exec(db, [[
+    CREATE TABLE IF NOT EXISTS ticket_display_order (
+      ticket_id INTEGER PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      display_order REAL NOT NULL
+    );
+  ]])
+  sqlite3.exec(db, [[
+    INSERT OR IGNORE INTO ticket_display_order (ticket_id, session_id, display_order)
+    SELECT id, session_id, CAST(id AS REAL) FROM ticket;
+  ]])
+  sqlite3.exec(db, "CREATE INDEX IF NOT EXISTS idx_ticket_display_order ON ticket_display_order(session_id, display_order, ticket_id)")
+
   local cols = sqlite3.query_ro(db, "PRAGMA table_info(ticket)")
   local has_type = false
   local has_last_actor = false
@@ -169,15 +185,22 @@ function store.add(self, args)
   end
 
   local ts = now_ts()
-  local ok, err = sqlite3.exec_params(self.db,
+  local result, err = sqlite3.exec_params(self.db,
     "INSERT INTO ticket (created_at, updated_at, todo, md_content, status, session_id, type) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
     { ts, ts, todo, md_content, session_id, ttype })
-  if not ok then
+  if not result then
     return nil, error_envelope("E_DB_ERROR", "Database error: " .. tostring(err))
   end
 
-  local rows = sqlite3.query_ro(self.db, "SELECT MAX(id) AS id FROM ticket")
-  local id = rows[1].id
+  local id = result.last_insert_id
+  local order_result, order_err = sqlite3.exec_params(self.db, [[
+    INSERT INTO ticket_display_order (ticket_id, session_id, display_order)
+    SELECT ?, ?, COALESCE(MAX(display_order), 0) + 1
+      FROM ticket_display_order WHERE session_id = ?
+  ]], { id, session_id, session_id })
+  if not order_result then
+    return nil, error_envelope("E_DB_ERROR", "Ticket created but display order could not be saved: " .. tostring(order_err))
+  end
   local t = self.get(self, id)
   if not t then
     return nil, error_envelope("E_NO_TICKET", "Ticket not found after insert")
@@ -199,16 +222,18 @@ end
 function store.list(self, args)
   local session_id = args.session_id
   local status = args.status
+  local statuses = args.statuses
   local ttype = args.type
   local types = args.types
   local all = args.all
   local include_deleted = args.include_deleted
+  local display_order = args.display_order
 
   local where = {}
   local params = {}
 
   if not include_deleted then
-    where[#where + 1] = "deleted = 0"
+    where[#where + 1] = display_order and "t.deleted = 0" or "deleted = 0"
   end
 
   if not all then
@@ -217,17 +242,24 @@ function store.list(self, args)
         "ticket_list requires 'session_id' (the session id to query) — or all=true for every session's tickets",
         { session_id = "<fill: the session id to query>", all = true })
     end
-    where[#where + 1] = "session_id = ?"
+    where[#where + 1] = display_order and "t.session_id = ?" or "session_id = ?"
     params[#params + 1] = session_id
   end
 
   if status then
-    where[#where + 1] = "status = ?"
+    where[#where + 1] = display_order and "t.status = ?" or "status = ?"
     params[#params + 1] = status
+  elseif statuses and #statuses > 0 then
+    local marks = {}
+    for i, value in ipairs(statuses) do
+      marks[i] = "?"
+      params[#params + 1] = value
+    end
+    where[#where + 1] = (display_order and "t.status IN (" or "status IN (") .. table.concat(marks, ",") .. ")"
   end
 
   if ttype then
-    where[#where + 1] = "type = ?"
+    where[#where + 1] = display_order and "t.type = ?" or "type = ?"
     params[#params + 1] = ttype
   elseif types and #types > 0 then
     local count = #types
@@ -236,14 +268,18 @@ function store.list(self, args)
       marks[i] = "?"
       params[#params + 1] = types[i]
     end
-    where[#where + 1] = "type IN (" .. table.concat(marks, ",") .. ")"
+    where[#where + 1] = (display_order and "t.type IN (" or "type IN (") .. table.concat(marks, ",") .. ")"
   end
 
-  local sql = "SELECT * FROM ticket"
+  local sql = display_order
+      and "SELECT t.* FROM ticket t LEFT JOIN ticket_display_order o ON o.ticket_id = t.id"
+      or "SELECT * FROM ticket"
   if #where > 0 then
     sql = sql .. " WHERE " .. table.concat(where, " AND ")
   end
-  sql = sql .. " ORDER BY id"
+  sql = sql .. (display_order
+      and " ORDER BY COALESCE(o.display_order, CAST(t.id AS REAL)), t.id"
+      or " ORDER BY id")
   local rows = sqlite3.query_params(self.db, sql, params)
 
   local out = {}
@@ -251,6 +287,94 @@ function store.list(self, args)
     out[#out + 1] = row_to_ticket(r)
   end
   return out, nil
+end
+
+-- Reorder two neighboring visible tickets in one session. Expected-neighbor
+-- and expected-order checks make stale browser requests fail without clobbering
+-- an intervening move. Only the UI ordering table changes.
+function store.move_ui(self, args)
+  local session_id = args.session_id
+  local id = tonumber(args.id)
+  local neighbor_id = tonumber(args.neighbor_id)
+  local direction = args.direction
+  local status = args.status
+  local statuses = args.statuses
+  local ttype = args.type
+  if not session_id or session_id == "" then
+    return nil, { code = "E_ORDER_SESSION", message = "session_id is required" }
+  end
+  if not id or id < 1 or id % 1 ~= 0 or not neighbor_id or neighbor_id < 1 or neighbor_id % 1 ~= 0 then
+    return nil, { code = "E_ORDER_ID", message = "id and neighbor_id must be positive integers" }
+  end
+  if direction ~= "up" and direction ~= "down" then
+    return nil, { code = "E_ORDER_DIRECTION", message = "direction must be up or down" }
+  end
+  if id == neighbor_id then
+    return nil, { code = "E_ORDER_NEIGHBOR", message = "a ticket cannot be its own neighbor" }
+  end
+
+  if status and not VALID_STATUSES[status] then
+    return nil, { code = "E_ORDER_FILTER", message = "invalid status filter" }
+  end
+  if ttype and not VALID_TYPES[ttype] then
+    return nil, { code = "E_ORDER_FILTER", message = "invalid type filter" }
+  end
+  local where = { "t.session_id = ?", "t.deleted = 0" }
+  local params = { session_id }
+  if status then
+    where[#where + 1] = "t.status = ?"
+    params[#params + 1] = status
+  elseif statuses and #statuses > 0 then
+    local marks = {}
+    for i, value in ipairs(statuses) do
+      if not VALID_STATUSES[value] then
+        return nil, { code = "E_ORDER_FILTER", message = "invalid status filter" }
+      end
+      marks[i] = "?"
+      params[#params + 1] = value
+    end
+    where[#where + 1] = "t.status IN (" .. table.concat(marks, ",") .. ")"
+  end
+  if ttype then
+    where[#where + 1] = "t.type = ?"
+    params[#params + 1] = ttype
+  end
+  local rows = sqlite3.query_params(self.db, [[
+    SELECT t.id, COALESCE(o.display_order, CAST(t.id AS REAL)) AS display_order
+      FROM ticket t LEFT JOIN ticket_display_order o ON o.ticket_id = t.id
+     WHERE ]] .. table.concat(where, " AND ") .. [[
+     ORDER BY COALESCE(o.display_order, CAST(t.id AS REAL)), t.id
+  ]], params)
+  local index, neighbor_index
+  for i, row in ipairs(rows) do
+    if tonumber(row.id) == id then index = i end
+    if tonumber(row.id) == neighbor_id then neighbor_index = i end
+  end
+  local expected_index = direction == "up" and (index and index - 1) or (index and index + 1)
+  if not index or not neighbor_index or neighbor_index ~= expected_index then
+    return nil, { code = "E_ORDER_STALE", message = "the tickets are no longer adjacent in this session; reload the list" }
+  end
+
+  local target_order = tonumber(rows[index].display_order)
+  local neighbor_order = tonumber(rows[neighbor_index].display_order)
+  local result, err = sqlite3.exec_params(self.db, [[
+    UPDATE ticket_display_order
+       SET display_order = CASE
+         WHEN ticket_id = ? THEN ?
+         WHEN ticket_id = ? THEN ?
+         ELSE display_order END
+     WHERE session_id = ? AND ticket_id IN (?, ?)
+       AND ((ticket_id = ? AND display_order = ?)
+         OR (ticket_id = ? AND display_order = ?))
+  ]], { id, neighbor_order, neighbor_id, target_order, session_id,
+        id, neighbor_id, id, target_order, neighbor_id, neighbor_order })
+  if not result then
+    return nil, { code = "E_ORDER_DB", message = "could not save display order: " .. tostring(err) }
+  end
+  if result.affected_rows ~= 2 then
+    return nil, { code = "E_ORDER_STALE", message = "the order changed while you were moving this ticket; reload the list" }
+  end
+  return true, nil
 end
 
 -- Append a comment. Returns (comment_row, nil) or (nil, envelope). Any

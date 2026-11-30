@@ -1,0 +1,16 @@
+{
+  "properties": {
+    "id": { "type": "uint32" },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" },
+    "todo": { "type": "string" },
+    "md_content": { "type": "string" },
+    "status": { "enum": ["pending", "in_progress", "completed", "cancelled", "superseded"] },
+    "type": { "enum": ["unknown", "task", "bug", "feature", "chore", "milestone"] },
+    "deleted": { "type": "uint8" },
+    "session_id": { "type": "string" }
+  },
+  "optionalProperties": {
+    "last_actor": { "type": "string" }
+  }
+}

@@ -30,8 +30,10 @@ recover in one call.
 - `app/main.lua` — MCP server (transport adapted from `lua-lunet/lunet-mcp`
   tag v0.20.0-issue024; MCP 2025-03-26 Streamable HTTP + 2024-11-05 SSE).
 - `app/store.lua` — SQLite ticket store (`lunet.sqlite3`, WAL, separate DB).
-- `app/ui.lua` — local web UI at `GET /ui` + JSON API `GET/POST /api/tickets`,
-  `GET /api/stats`.
+- `app/ui.lua` — compact session-scoped todo UI at `GET /ui/<session_id>/`
+  (or all sessions at `/ui`). Its vanilla modules live in `app/web/`; ticket
+  rows and drill-down comments are validated against RFC 8927 JTD schemas
+  before display, with generated validators in `app/web/generated/`.
 - `.lunet/$(LUNET_VERSION)/` — pinned Lunet runtime (fetched, never committed).
 - `plugin.json` / `mcp.json` / `skills/` / `.agents/plugins/marketplace.json`
   — Codex plugin packaging.
@@ -51,6 +53,28 @@ make build          # fetch pinned Lunet runtime + types
 
 For streaming `codex-ticketing` (or `make run-trace`), set `PORT=8099`
 to match `mcp.json`.
+
+### macOS managed service shim
+
+Run the POSIX shim from this repository. It owns one PID file and one log
+file beside the selected SQLite database, and it refuses to start a second
+copy when the PID is still alive.
+
+```sh
+cd /Users/Shared/prompt-cult/codex-ticketing
+PORT=8099 ./skills/codex-ticketing/serve.sh start --repo-local
+PORT=8099 ./skills/codex-ticketing/serve.sh status --repo-local
+PORT=8099 ./skills/codex-ticketing/serve.sh restart --repo-local
+PORT=8099 ./skills/codex-ticketing/serve.sh stop --repo-local
+```
+
+With `--repo-local`, the database is `.ticketing/tickets.db`, the PID is
+`.ticketing/server.pid`, and the log is `.ticketing/server.log`. Set
+`TICKETS_DB=/absolute/path/tickets.db` instead when the database must live
+elsewhere; the PID and log are then beside that database. The shim is a
+process manager, not a launchd registration: run it from a login shell or
+add the same command to a user-owned launchd plist if automatic login-start
+is required. See the [service operations page](docs/index.md).
 
 ### Ticket DB location
 
@@ -73,7 +97,10 @@ files stay where they are — point `TICKETS_DB` at an old file to read it.
 ```sh
 ./run.sh            # server running
 ./test/test_mcp_flow.sh   # full MCP flow (initialize, tools, add/get/list/comment/status, error envelopes)
-curl http://127.0.0.1:8080/ui      # local web UI
+curl http://127.0.0.1:8080/ui      # all sessions
+# In a browser: http://127.0.0.1:8080/ui/SESSION_ID/ for one session
+make ui-init              # one-time pinned validator/checker setup
+make ui-check             # generated validators, boundary tests, JSDoc typecheck
 ```
 
 To run the server as a managed background daemon, use the skill's wrapper
@@ -83,6 +110,16 @@ To run the server as a managed background daemon, use the skill's wrapper
 ./skills/codex-ticketing/serve.sh status
 ./skills/codex-ticketing/serve.sh start [--repo-local]
 ```
+
+For the installed plugin, use `PORT=8099` and the shared database, matching
+`mcp.json`. Open `http://127.0.0.1:8099/ui/<session_id>/` to see one agent
+session as a compact todo list. `http://127.0.0.1:8099/ui/` shows all sessions.
+Use the up/down arrows to change a session's saved display order. Moves apply
+to the tickets currently visible under the status/type filters. New session
+views default to pending and in-progress tickets; choose `All statuses` to see
+completed/cancelled tickets.
+Order is UI metadata in its own SQLite table and does not change a ticket's
+immutable body, status, or creation id.
 
 ## Single-file embedded executable (L5 stretch)
 
