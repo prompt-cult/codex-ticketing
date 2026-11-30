@@ -30,8 +30,9 @@ recover in one call.
 - `app/main.lua` — MCP server (transport adapted from `lua-lunet/lunet-mcp`
   tag v0.20.0-issue024; MCP 2025-03-26 Streamable HTTP + 2024-11-05 SSE).
 - `app/store.lua` — SQLite ticket store (`lunet.sqlite3`, WAL, separate DB).
-- `app/ui.lua` — local web UI at `GET /ui` + JSON API `GET/POST /api/tickets`,
-  `GET /api/stats`.
+- `app/ui.lua` — compact session-scoped todo UI at `GET /ui/<session_id>/`
+  (or all sessions at `/ui`) + JSON API `GET/POST /api/tickets` and a
+  per-session display-order endpoint.
 - `.lunet/$(LUNET_VERSION)/` — pinned Lunet runtime (fetched, never committed).
 - `plugin.json` / `mcp.json` / `skills/` / `.agents/plugins/marketplace.json`
   — Codex plugin packaging.
@@ -95,7 +96,8 @@ files stay where they are — point `TICKETS_DB` at an old file to read it.
 ```sh
 ./run.sh            # server running
 ./test/test_mcp_flow.sh   # full MCP flow (initialize, tools, add/get/list/comment/status, error envelopes)
-curl http://127.0.0.1:8080/ui      # local web UI
+curl http://127.0.0.1:8080/ui      # all sessions
+# In a browser: http://127.0.0.1:8080/ui/SESSION_ID/ for one session
 ```
 
 To run the server as a managed background daemon, use the skill's wrapper
@@ -105,6 +107,16 @@ To run the server as a managed background daemon, use the skill's wrapper
 ./skills/codex-ticketing/serve.sh status
 ./skills/codex-ticketing/serve.sh start [--repo-local]
 ```
+
+For the installed plugin, use `PORT=8099` and the shared database, matching
+`mcp.json`. Open `http://127.0.0.1:8099/ui/<session_id>/` to see one agent
+session as a compact todo list. `http://127.0.0.1:8099/ui/` shows all sessions.
+Use the up/down arrows to change a session's saved display order. Moves apply
+to the tickets currently visible under the status/type filters. New session
+views default to pending and in-progress tickets; choose `All statuses` to see
+completed/cancelled tickets.
+Order is UI metadata in its own SQLite table and does not change a ticket's
+immutable body, status, or creation id.
 
 ## Single-file embedded executable (L5 stretch)
 

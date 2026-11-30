@@ -23,6 +23,8 @@ With `--repo-local`, the service uses:
 | PID file | `.ticketing/server.pid` |
 | Server log | `.ticketing/server.log` |
 | MCP endpoint | `http://127.0.0.1:8099/mcp` |
+| Session todo UI | `http://127.0.0.1:8099/ui/<session_id>/` |
+| All-session UI | `http://127.0.0.1:8099/ui/` |
 
 If `TICKETS_DB` is set to an absolute path, the database, PID file, and log
 are kept together beside that database. This makes it safe to run the shim
@@ -46,6 +48,18 @@ non-zero exit status when the service is down.
 The shim is intentionally not a system-wide launchd installer. If the daemon
 must start at login, call the same `start --repo-local` command from a
 user-owned launchd plist and keep the repository and database paths absolute.
+
+## Browser todo list
+
+The UI uses the same database as the MCP server. Open the session URL above to
+see one agent's tickets in a compact list; `/ui/` shows all sessions. Up/down
+controls change a separate per-session display order without changing ticket
+content, status, or creation id. New session views default to pending and
+in-progress tickets. When filtered, moves reorder adjacent tickets within the
+visible filtered list; the server checks the expected neighbor and current
+order so a stale page cannot silently overwrite a newer move. The all-session
+view is read-only for ordering. Expanding a row's Details fetches and displays
+the ticket's chronological comments, including author session and timestamp.
 
 ## Recovery
 

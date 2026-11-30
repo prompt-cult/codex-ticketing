@@ -29,8 +29,8 @@ v2.2.5-46f95db，适配 Codex 基于 MCP 的插件模型。
 - `app/main.lua` — MCP 服务器（传输改编自 `lua-lunet/lunet-mcp`
   tag v0.20.0-issue024；MCP 2025-03-26 Streamable HTTP + 2024-11-05 SSE）。
 - `app/store.lua` — SQLite 工单存储（`lunet.sqlite3`，WAL，独立库）。
-- `app/ui.lua` — 本地网页 UI `GET /ui` + JSON API `GET/POST /api/tickets`、
-  `GET /api/stats`。
+- `app/ui.lua` — 紧凑的会话待办 UI：`GET /ui/<session_id>/`（单会话）或
+  `/ui/`（全部会话），并提供持久化的会话内显示顺序。
 - `.lunet/$(LUNET_VERSION)/` — 固定的 Lunet 运行时（下载所得，不入库）。
 - `plugin.json` / `mcp.json` / `skills/` / `.agents/plugins/marketplace.json`
   — Codex 插件打包。
@@ -73,6 +73,11 @@ make build          # 下载固定 Lunet 运行时与 types
 curl http://127.0.0.1:8080/ui      # 本地网页 UI
 curl http://127.0.0.1:8080/api/stats
 ```
+
+插件使用端口 `8099`。在浏览器打开
+`http://127.0.0.1:8099/ui/SESSION_ID/` 查看某个会话，打开 `/ui/` 查看全部会话。
+单会话页面默认显示待处理和进行中的工单；可通过紧凑筛选菜单查看其他状态，
+并用上下箭头调整当前可见工单的顺序。显示顺序保存在独立表中，不修改工单正文。
 
 ## 发布（CI）
 
