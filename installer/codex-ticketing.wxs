@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  codex-ticketing Windows MSI (WiX v4).
+  Payload: the staged release bundle tree (build-msi.ps1 generates the
+  component XML from it and passes it as BundlePath).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="codex-ticketing"
+    Manufacturer="prompt-cult"
+    Version="$(var.ProductVersion)"
+    UpgradeCode="B7A1C9E2-4D3F-4E8A-9C2B-1D5E7F9A3C61"
+    Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of codex-ticketing is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Feature Id="MainFeature" Title="codex-ticketing" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="codex-ticketing" />
+    </StandardDirectory>
+  </Fragment>
+</Wix>

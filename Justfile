@@ -113,8 +113,7 @@ release-patch:
     #!/bin/sh
     set -eu
     old=$(./tooling/version.lua)
-    new=$(lua -e 'local v=require("cjson.safe").decode(io.open("plugin.json"):read("*a")).version' 2>/dev/null || true)
-    new=$($0 tooling/bump.lua 2>/dev/null || ./tooling/bump.lua)
+    new=$(./tooling/bump.lua)
     echo "bumping $old -> $new"
     sed -i '' "s/SERVER_VERSION = \"$old\"/SERVER_VERSION = \"$new\"/" app/main.lua
     ./tooling/gen-docs.lua >/dev/null
@@ -138,3 +137,17 @@ release-patch:
     got="$(brew list --versions prompt-cult/tap/codex-ticketing | awk '{print $2}')"
     echo "installed via tap: $got (want $new)"
     test "$got" = "$new"
+
+# Windows mirror of `release-patch`: bundle + winget manifest prep.
+# The winget-pkgs submission PR itself stays with the owner.
+release-patch-windows:
+    #!/bin/sh
+    set -eu
+    ./scripts/build_release.sh windows-amd64
+    pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/gen-winget-manifests.ps1
+
+# Prep + validate only the winget manifests for version $1 (computed hashes
+# come from the published release assets; nothing is submitted).
+deploy-winget-windows version:
+    #!/bin/sh
+    pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/gen-winget-manifests.ps1 -Tag "v{{version}}"
