@@ -1,0 +1,38 @@
+.TH CODEX-TICKETING-SERVE 1 "codex-ticketing 0.4.0"
+.SH NAME
+codex-ticketing-serve \- lifecycle wrapper for the codex-ticketing MCP server
+.SH SYNOPSIS
+.B codex-ticketing-serve
+[\fBstatus\fR|\fBstart\fR|\fBstop\fR|\fBrestart\fR] [\-\-repo\-local]
+.SH DESCRIPTION
+Manages the shared ticketing server through a pid file written next to
+wherever the ticket DB resolves to. Default DB is
+.I ~/.codex/ticketing/tickets.db
+(shared by all projects and agents on the host); \fBTICKETS_DB\fR overrides
+it, \fB\-\-repo\-local\fR scopes it to the current git repository's
+.I .ticketing/
+directory (development only).
+.SH COMMANDS
+.TP
+.B status
+Show running state, pid, port and DB path. Exits non-zero when down.
+.TP
+.B start
+Idempotent: clean a stale pid file, start the server detached, wait for it
+to answer. Refuses to start a duplicate when the port is already answered
+by an instance with no live pid file (e.g. the launchd agent).
+.TP
+.B stop
+Stop the server and remove the pid file.
+.TP
+.B restart
+Stop, then start.
+.SH ENVIRONMENT
+.TP
+.B PORT
+Server port (default 8099, matching the plugin's mcp.json).
+.TP
+.B TICKETS_DB
+Explicit database path; wins over everything.
+.SH SEE ALSO
+.BR codex-ticketing-launchagent (1)

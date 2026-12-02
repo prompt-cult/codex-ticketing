@@ -1,8 +1,29 @@
 name: Deploy documentation
 
+# mdBook docs only: book.toml + docs/src/ are built into _book/ and deployed
+# to GitHub Pages. No server bundle is built in this job - that is the
+# release workflow's job.
+#
+# The official Pages deployment path is used (upload-pages-artifact /
+# deploy-pages), so the site is served from an artifact rather than a
+# `gh-pages` branch. book.toml is left without a `site-url`, which keeps
+# every generated link relative and makes the site work from the
+# `https://prompt-cult.github.io/codex-ticketing/` subpath.
 on:
   push:
     branches: [main]
+    paths:
+      - 'docs/**'
+      - 'book.toml'
+      - 'skills/codex-ticketing/SKILL.md'
+      - 'README.md'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'book.toml'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -12,19 +33,27 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install mdBook
+        run: |
+          mkdir -p .bin
+          curl -sSL https://github.com/rust-lang/mdBook/releases/download/v0.4.40/mdbook-v0.4.40-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C .bin
+          echo "$PWD/.bin" >> "$GITHUB_PATH"
+      - name: Build book
+        run: mdbook build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs
+          path: _book
       - id: deployment
         uses: actions/deploy-pages@v4

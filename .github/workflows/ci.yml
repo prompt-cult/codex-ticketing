@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# One CI run at a time per ref; the latest push wins.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   flow-test:
     runs-on: ubuntu-24.04
