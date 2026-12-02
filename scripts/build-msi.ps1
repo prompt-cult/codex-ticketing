@@ -159,7 +159,7 @@ try {
             if ($LASTEXITCODE -ne 0 -or $commandText -notmatch "codex-ticketing v$([regex]::Escape($version))") {
                 throw "Installed codex-ticketing command failed its version check"
             }
-            $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+            $machinePath = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
             if (($machinePath -split ';') -notcontains $installRoot) {
                 throw "MSI did not add $installRoot to the machine PATH"
             }
@@ -172,7 +172,7 @@ try {
                     throw "MSI uninstall failed with exit code $($uninstallProcess.ExitCode); see $uninstallLog"
                 }
                 if (Test-Path $installRoot) { throw "MSI uninstall left $installRoot behind" }
-                $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+                $machinePath = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
                 if (($machinePath -split ';') -contains $installRoot) {
                     throw "MSI uninstall left its PATH entry behind"
                 }
