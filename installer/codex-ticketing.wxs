@@ -29,7 +29,13 @@
 
   <Fragment>
     <Component Id="PathComponent" Guid="A1B2C3D4-5E6F-4A3B-8C9D-0E1F2A3B4C5D" Directory="INSTALLFOLDER">
-      <CreateFolder />
+      <RegistryValue
+        Root="HKLM"
+        Key="SOFTWARE\prompt-cult\codex-ticketing"
+        Name="Installed"
+        Type="integer"
+        Value="1"
+        KeyPath="yes" />
       <Environment
         Id="CodexTicketingPath"
         Name="PATH"
