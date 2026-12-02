@@ -27,11 +27,16 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Install actionlint and Just
+      - name: Install actionlint
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
-          cargo install just --version 1.57.0 --locked
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Install just (pinned)
+        run: |
+          mkdir -p .bin
+          curl -fsSL --retry 3 https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C .bin
+          echo "$PWD/.bin" >> "$GITHUB_PATH"
 
       - name: Lint GitHub Actions workflows
         run: actionlint
@@ -60,6 +65,12 @@ jobs:
       LUNET_VERSION: v0.19.0
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install just (pinned)
+        run: |
+          mkdir -p .bin
+          curl -fsSL --retry 3 https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C .bin
+          echo "$PWD/.bin" >> "$GITHUB_PATH"
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
