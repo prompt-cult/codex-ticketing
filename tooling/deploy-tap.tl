@@ -162,8 +162,12 @@ local function verify_checksum(asset: string)
 end
 
 local function fetch(url: string, destination: string)
-   run("curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 "
-      .. shell_quote(url) .. " -o " .. shell_quote(destination))
+   local token_env = os.getenv("GH_TOKEN") and "GH_TOKEN"
+      or os.getenv("GITHUB_TOKEN") and "GITHUB_TOKEN"
+      or nil
+   local auth = token_env and (" -H \"Authorization: Bearer ${" .. token_env .. "}\"") or ""
+   run("curl -fsSL --retry 3 --connect-timeout 15 --max-time 600"
+      .. auth .. " " .. shell_quote(url) .. " -o " .. shell_quote(destination))
 end
 
 local function decode_json(path: string): {string: any}
