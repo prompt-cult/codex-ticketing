@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env sh
 # MCP flow test for codex-ticketing (Streamable HTTP) — parity with
 # opencode-ticketing v2.2.5: JSON output shapes, reference envelope codes,
 # corrected_call self-healing, supersede soft-delete + include_deleted.
@@ -11,7 +11,7 @@ SID_B="ses_test_0002_$$"
 export SID_A SID_B
 
 jget() { # $1 = json, $2 = python expr
-  echo "$1" | python3 -c "import json,sys; d=json.load(sys.stdin); print($2)"
+  printf '%s\n' "$1" | python3 -c "import json,sys; d=json.load(sys.stdin); print($2)"
 }
 
 call() { # $1 = id, $2 = json rpc body (raw json)
@@ -27,6 +27,7 @@ toolcall() { # $1 = id, $2 = name, $3 = args json
 }
 
 # result text of a tool call
+# shellcheck disable=SC2086
 rtext() { # $1 = json rpc response
   jget "$1" "d['result']['content'][0]['text']"
 }
@@ -42,7 +43,7 @@ ecode() { # $1 = json rpc response
 }
 
 echo "== server info =="
-curl -s --max-time 5 http://127.0.0.1:${PORT}/ | python3 -m json.tool
+curl -s --max-time 5 "http://127.0.0.1:${PORT}/" | python3 -m json.tool
 echo "== session UI module assets =="
 curl -sf --max-time 5 "http://127.0.0.1:${PORT}/ui/${SID_A}/" | grep -q "data-session-id=\"${SID_A}\""
 curl -sf --max-time 5 "http://127.0.0.1:${PORT}/ui/assets/ticket-ui.mjs" | grep -q "fetchTicketComments"
@@ -54,7 +55,7 @@ INIT=$(curl -s -D /tmp/tr_headers.txt -X POST "$BASE" \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"flowtest","version":"1.0.0"}}}')
-echo "$INIT" | python3 -m json.tool
+printf '%s\n' "$INIT" | python3 -m json.tool
 MPID=$(awk 'tolower($1)=="mcp-session-id:"{gsub("\r","");print $2}' /tmp/tr_headers.txt)
 echo "session=$MPID"
 
@@ -63,14 +64,14 @@ call 2 '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | python3 -c 'import jso
 
 echo "== ticket_add (type=bug) =="
 ADD=$(toolcall 3 ticket_add "{\"todo\":\"L1 flow test ticket\",\"md_content\":\"Verifying the MCP server end-to-end.\",\"session_id\":\"$SID_A\",\"type\":\"bug\"}")
-echo "$ADD" | python3 -m json.tool
+printf '%s\n' "$ADD" | python3 -m json.tool
 TNUM=$(rjson "$ADD" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["id"])')
 echo "ticket=$TNUM"
 jget "$ADD" "d['result']['content'][0]['text']" | python3 -c 'import json,sys,os; d=json.load(sys.stdin); assert d["session_id"]==os.environ["SID_A"]; assert d["ticket"]["type"]=="bug"; assert d["ticket"]["status"]=="pending"; print("add-shape ok")'
 
 echo "== ticket_get =="
 GET=$(toolcall 4 ticket_get "{\"id\":$TNUM}")
-jget "$GET" "d['result']['content'][0]['text']" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["id"]==int("'$TNUM'"); assert "comments" not in r; print("get-row-shape ok")'
+jget "$GET" "d['result']['content'][0]['text']" | TNUM="$TNUM" python3 -c 'import json,sys,os; r=json.load(sys.stdin); assert r["id"]==int(os.environ["TNUM"]); assert "comments" not in r; print("get-row-shape ok")'
 
 echo "== ticket_list (session, type=bug) =="
 LIST=$(toolcall 5 ticket_list "{\"session_id\":\"$SID_A\",\"type\":\"bug\"}")
@@ -78,7 +79,7 @@ jget "$LIST" "d['result']['content'][0]['text']" | python3 -c 'import json,sys; 
 
 echo "== ticket_comment =="
 CMT=$(toolcall 6 ticket_comment "{\"id\":$TNUM,\"content\":\"go: MCP flow green\",\"session_id\":\"$SID_A\"}")
-jget "$CMT" "d['result']['content'][0]['text']" | python3 -c 'import json,sys,os; c=json.load(sys.stdin); assert c["ticket_id"]==int("'$TNUM'"); assert c["author_session_id"]==os.environ["SID_A"]; print("comment-shape ok")'
+jget "$CMT" "d['result']['content'][0]['text']" | TNUM="$TNUM" python3 -c 'import json,sys,os; c=json.load(sys.stdin); assert c["ticket_id"]==int(os.environ["TNUM"]); assert c["author_session_id"]==os.environ["SID_A"]; print("comment-shape ok")'
 echo "== lazy comments API =="
 curl -sf --max-time 5 "http://127.0.0.1:${PORT}/api/tickets/${TNUM}/comments" | python3 -c 'import json,sys,os; a=json.load(sys.stdin); assert len(a)==1 and a[0]["content"]=="go: MCP flow green" and a[0]["author_session_id"]==os.environ["SID_A"]; print("comments API shape ok")'
 echo "== ticket_get (comments block) =="
@@ -94,10 +95,12 @@ curl -sf --max-time 5 "http://127.0.0.1:${PORT}/api/tickets?session_id=${SID_A}&
 curl -sf --max-time 5 -X POST "http://127.0.0.1:${PORT}/api/tickets/order" -H 'Content-Type: application/json' -d "{\"session_id\":\"$SID_A\",\"id\":$TNUM2,\"neighbor_id\":$TNUM,\"direction\":\"up\",\"status\":\"pending\"}" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"]; print("move accepted")'
 curl -sf --max-time 5 "http://127.0.0.1:${PORT}/api/tickets?session_id=${SID_A}&status=pending&display_order=true" | python3 -c 'import json,sys; a=json.load(sys.stdin); assert [x["id"] for x in a]==['"$TNUM2"','"$TNUM"']; print("saved order ok")'
 STALE=$(curl -s --max-time 5 -w '\n%{http_code}' -X POST "http://127.0.0.1:${PORT}/api/tickets/order" -H 'Content-Type: application/json' -d "{\"session_id\":\"$SID_A\",\"id\":$TNUM2,\"neighbor_id\":$TNUM,\"direction\":\"up\",\"status\":\"pending\"}")
-STALE_BODY=${STALE%$'\n'*}
-STALE_CODE=${STALE##*$'\n'}
+nl='
+'
+STALE_BODY="${STALE%"$nl"*}"
+STALE_CODE="${STALE##*"$nl"}"
 [ "$STALE_CODE" = "409" ] || { echo "FAIL stale move HTTP status: $STALE_CODE"; exit 1; }
-echo "$STALE_BODY" | python3 -c 'import json,sys; assert json.load(sys.stdin)["error"]["code"]=="E_ORDER_STALE"; print("stale neighbor rejected")'
+printf '%s\n' "$STALE_BODY" | python3 -c 'import json,sys; assert json.load(sys.stdin)["error"]["code"]=="E_ORDER_STALE"; print("stale neighbor rejected")'
 curl -sf --max-time 5 -X POST "http://127.0.0.1:${PORT}/api/tickets/order" -H 'Content-Type: application/json' -d "{\"session_id\":\"$SID_A\",\"id\":$TNUM2,\"neighbor_id\":$TNUM,\"direction\":\"down\",\"status\":\"pending\"}" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"]; print("move down accepted")'
 curl -sf --max-time 5 "http://127.0.0.1:${PORT}/api/tickets?session_id=${SID_A}&status=pending&display_order=true" | python3 -c 'import json,sys; a=json.load(sys.stdin); assert [x["id"] for x in a]==['"$TNUM"','"$TNUM2"']; print("down move order ok")'
 

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env sh
 # fetch_runtime.sh — fetch, digest-verify and extract the pinned upstream
 # lua-lunet/lunet runtime release (the shell twin of the official
 # lunet_fetch_release lua script, for CI runners without a lua interpreter).
@@ -10,15 +10,15 @@
 #
 # The archive's SHA-256 is verified against the digest GitHub publishes per
 # asset on the release API (fail-closed: no digest -> abort).
-set -euo pipefail
+set -eu
 
 LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
 LUNET_REPO="lua-lunet/lunet"
-API_HEADERS=()
+AUTH_HEADER=""
 if [ -n "${GH_TOKEN:-}" ]; then
-  API_HEADERS=(-H "Authorization: Bearer ${GH_TOKEN}")
+  AUTH_HEADER="Authorization: Bearer ${GH_TOKEN}"
 elif [ -n "${GITHUB_TOKEN:-}" ]; then
-  API_HEADERS=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+  AUTH_HEADER="Authorization: Bearer ${GITHUB_TOKEN}"
 fi
 
 PLATFORM=${1:-}
@@ -42,7 +42,7 @@ esac
 
 DEST=${2:-".lunet/${LUNET_VERSION}"}
 
-EXPECTED=$(curl -fsSL "${API_HEADERS[@]}" --connect-timeout 15 --max-time 30 \
+EXPECTED=$(curl -fsSL ${AUTH_HEADER:+-H "$AUTH_HEADER"} --connect-timeout 15 --max-time 30 \
   "https://api.github.com/repos/${LUNET_REPO}/releases/tags/${LUNET_VERSION}" \
   | python3 -c "
 import json, sys

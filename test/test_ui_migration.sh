@@ -1,7 +1,7 @@
-#!/bin/sh
+#!/usr/bin/env sh
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 PORT=${PORT:-8198}
 TEST_ID=$$
 DB="$ROOT/.tmp/legacy_order_$TEST_ID.db"

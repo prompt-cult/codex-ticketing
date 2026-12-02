@@ -29,9 +29,30 @@ what was decided and why.
 - **Errors**: tools return `{code, message, corrected_call?}`. Re-emit
   `corrected_call` to recover in one call.
 
+## Personal global installation
+
+Codex Ticketing is a personal tool shared by all projects and agents on this
+machine. Install the plugin globally for the user
+(`scripts/install_global.sh` → `~/.local/share/codex-ticketing/<version>/`
+with `codex-ticketing-serve` / `codex-ticketing-launchagent` in
+`~/.local/bin`). The default database is `~/.codex/ticketing/tickets.db`;
+keep its PID and log beside it. Do not select a repository database simply
+because the current working directory is a repository: use `TICKETS_DB` only
+when the user explicitly wants a separate database, and `--repo-local` for
+development or isolated testing. Check the configured endpoint and port
+ownership before starting; ensure the server and client use the same port
+and database. The browser UI uses the same service and database.
+
+On macOS the service can run as a per-user LaunchAgent
+(`codex-ticketing-launchagent install|upgrade|status|uninstall`, label
+`org.prompt-cult.codex-ticketing`): it survives sessions and logins via
+`RunAtLoad` + `KeepAlive`, and refuses to install while a serve.sh-managed
+server holds the pid file — the two lifecycles must never compete. See
+[`docs/index.md`](../../docs/index.md) for the operator runbook.
+
 ## Server lifecycle
 
-The MCP server must be running for the tools to answer: `http://127.0.0.1:8080/mcp`
+The MCP server must be running for the tools to answer: `http://127.0.0.1:8099/mcp`
 (override with `PORT`). Use `serve.sh` (POSIX `sh`, executable, and living in
 this skill's directory) instead of spawning servers yourself. It is the
 supported macOS PID-management shim; do not launch `run.sh` in the background

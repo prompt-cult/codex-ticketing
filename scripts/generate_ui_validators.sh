@@ -1,7 +1,7 @@
-#!/bin/sh
+#!/usr/bin/env sh
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 CODEGEN=${JTD_CODEGEN:-"$ROOT/.bin/jtd-codegen"}
 if [ ! -x "$CODEGEN" ] && [ -x "$CODEGEN.exe" ]; then CODEGEN="$CODEGEN.exe"; fi
 mkdir -p "$ROOT/app/web/generated"

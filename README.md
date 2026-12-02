@@ -48,11 +48,30 @@ recover in one call.
 
 ```sh
 make build          # fetch pinned Lunet runtime + types
-./run.sh            # MCP server on :8080 (PORT/HOST/TICKETS_DB env)
+./run.sh            # MCP server on :8099 (PORT/HOST/TICKETS_DB env)
 ```
 
-For streaming `codex-ticketing` (or `make run-trace`), set `PORT=8099`
-to match `mcp.json`.
+The default port is 8099, matching the plugin's `mcp.json`; override with
+`PORT` (or `HOST`).
+
+## Personal global installation (macOS)
+
+Install the current checkout as a versioned user-global release, independent
+of any development checkout, and manage it with the two installed commands:
+
+```sh
+./scripts/install_global.sh                 # build + install to ~/.local/share/codex-ticketing/<version>
+                                            # symlinks ~/.local/bin/codex-ticketing-serve
+                                            #           ~/.local/bin/codex-ticketing-launchagent
+codex-ticketing-serve status                # PID-wrapper lifecycle (start/restart/stop)
+codex-ticketing-launchagent install         # run the service as a per-user LaunchAgent at login
+codex-ticketing-launchagent status          # launchd state + HTTP health + address-in-use check
+codex-ticketing-launchagent uninstall       # bootout + remove the plist (DB and log kept)
+```
+
+The LaunchAgent and the PID wrapper must never run at the same time:
+`launchagent install` refuses while a `serve.sh`-managed server holds the
+pid file, and `serve.sh` refuses to start when the port is already answered.
 
 ### macOS managed service shim
 
@@ -97,8 +116,8 @@ files stay where they are — point `TICKETS_DB` at an old file to read it.
 ```sh
 ./run.sh            # server running
 ./test/test_mcp_flow.sh   # full MCP flow (initialize, tools, add/get/list/comment/status, error envelopes)
-curl http://127.0.0.1:8080/ui      # all sessions
-# In a browser: http://127.0.0.1:8080/ui/SESSION_ID/ for one session
+curl http://127.0.0.1:8099/ui      # all sessions
+# In a browser: http://127.0.0.1:8099/ui/SESSION_ID/ for one session
 make ui-init              # one-time pinned validator/checker setup
 make ui-check             # generated validators, boundary tests, JSDoc typecheck
 ```

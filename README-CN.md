@@ -45,7 +45,7 @@ v2.2.5-46f95db，适配 Codex 基于 MCP 的插件模型。
 
 ```sh
 make build          # 下载固定 Lunet 运行时与 types
-./run.sh            # :8080 启动 MCP 服务器（PORT/HOST/TICKETS_DB 环境变量）
+./run.sh            # :8099 启动 MCP 服务器（PORT/HOST/TICKETS_DB 环境变量）
 ```
 
 ### 票据数据库位置
@@ -70,8 +70,8 @@ make build          # 下载固定 Lunet 运行时与 types
 ```sh
 ./run.sh            # 启动服务器
 ./test/test_mcp_flow.sh   # 完整 MCP 流程（initialize、工具、add/get/list/comment/status、错误信封）
-curl http://127.0.0.1:8080/ui      # 本地网页 UI
-curl http://127.0.0.1:8080/api/stats
+curl http://127.0.0.1:8099/ui      # 本地网页 UI
+curl http://127.0.0.1:8099/api/stats
 ```
 
 插件使用端口 `8099`。在浏览器打开
