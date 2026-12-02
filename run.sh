@@ -1,5 +1,5 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env sh
+set -eu
 
 CALLER_DIR="$PWD"
 
@@ -7,11 +7,12 @@ cd "$(dirname "$0")"
 
 if [ -f ".env" ]; then
 	set -a
-	source .env
+	# shellcheck source=/dev/null
+	. ./.env
 	set +a
 fi
 
-PORT=${PORT:-8080}
+PORT=${PORT:-8099}
 HOST=${HOST:-127.0.0.1}
 MCP_TRACE=${MCP_TRACE:-off}
 LUNET_VERSION=${LUNET_VERSION:-v0.19.0}

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env sh
 # build_release.sh — stage and archive a codex-ticketing release bundle for one
 # platform, following the lua-lunet/lunet-mcp release pattern (4-platform
 # archives, sha256 digest per asset).
@@ -22,15 +22,15 @@
 # Output: .tmp/dist/codex-ticketing-<platform>/ containing
 #   codex-ticketing-<platform>.tar.gz  (.zip for windows)
 #   codex-ticketing-<platform>.sha256
-set -euo pipefail
+set -eu
 
 LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
 LUNET_REPO="lua-lunet/lunet"
-API_HEADERS=()
+AUTH_HEADER=""
 if [ -n "${GH_TOKEN:-}" ]; then
-  API_HEADERS=(-H "Authorization: Bearer ${GH_TOKEN}")
+  AUTH_HEADER="Authorization: Bearer ${GH_TOKEN}"
 elif [ -n "${GITHUB_TOKEN:-}" ]; then
-  API_HEADERS=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+  AUTH_HEADER="Authorization: Bearer ${GITHUB_TOKEN}"
 fi
 PLATFORM=${1:?usage: build_release.sh <macos|linux-amd64|linux-arm64|windows-amd64>}
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -54,7 +54,7 @@ if [ ! -f "$ARCHIVE" ]; then
     "https://github.com/${LUNET_REPO}/releases/download/${LUNET_VERSION}/${ASSET}"
 fi
 echo "[release] verifying digest for $ASSET"
-EXPECTED=$(curl -fsSL "${API_HEADERS[@]}" --max-time 30 \
+EXPECTED=$(curl -fsSL ${AUTH_HEADER:+-H "$AUTH_HEADER"} --max-time 30 \
   "https://api.github.com/repos/${LUNET_REPO}/releases/tags/${LUNET_VERSION}" \
   | python3 -c "
 import json, sys
@@ -101,7 +101,7 @@ if [ "$PLATFORM" = "windows-amd64" ]; then
 @echo off
 set INVOKED=%CD%
 cd /d "%~dp0"
-if not defined PORT set PORT=8080
+if not defined PORT set PORT=8099
 if not defined HOST set HOST=127.0.0.1
 rem Database location is resolved by app\main.lua:
 rem   TICKETS_DB env   - exact path (wins over everything)

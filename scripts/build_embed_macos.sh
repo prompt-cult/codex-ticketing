@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env sh
 # Build the single-file embedded executable: codex-ticketing-macos-arm64.run
 #
 # Uses the official Lunet release SDK (v0.19.0) to embed the app's Lua tree
@@ -7,7 +7,7 @@
 # runtime's lunet/ tree is staged beside the .run (documented caveat).
 #
 # Prereqs: curl, xmake, cc, pkg-config, luajit/libuv/zlib dev packages.
-set -euo pipefail
+set -eu
 cd "$(dirname "$0")/.."
 
 LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
@@ -43,9 +43,12 @@ xmake lua "$SDK_DIR/bin/generate_embed_scripts.lua" >/dev/null
 
 # 3. Compile.
 if [ "$(uname -s)" = "Darwin" ]; then
-  export PKG_CONFIG_PATH="$(brew --prefix zlib)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+  brew_prefix=$(brew --prefix zlib)
+  export PKG_CONFIG_PATH="$brew_prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 fi
 mkdir -p "$DIST"
+# pkg-config output must word-split into individual compiler flags.
+# shellcheck disable=SC2046
 cc -std=c99 -I"$SDK_DIR/include" -Igenerated \
   $(pkg-config --cflags luajit libuv zlib) \
   "$SDK_DIR/examples/sdk_embed/main.c" \
