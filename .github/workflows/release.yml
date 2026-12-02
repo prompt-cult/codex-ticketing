@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   build-and-publish:
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     env:
       LUNET_VERSION: v0.19.0
