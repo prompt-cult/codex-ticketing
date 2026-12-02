@@ -1,0 +1,17 @@
+[book]
+title = "codex-ticketing"
+description = "Tickets for your agents: one SQLite file, every session, every repo. Immutable bodies, append-only comments, session-scoped ownership."
+authors = ["Simon Massey"]
+language = "en"
+src = "docs/src"
+
+[build]
+build-dir = "_book"
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/prompt-cult/codex-ticketing"
+edit-url-template = "https://github.com/prompt-cult/codex-ticketing/edit/main/docs/src/{path}"
+search.enable = true

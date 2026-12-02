@@ -1,0 +1,8 @@
+[tools]
+lua = "5.1"
+luajit = "system"
+tl = "0.24.8"
+just = "1"
+mdbook = "latest"
+shellcheck = "latest"
+"ubi:jqlang/jq" = "latest"
