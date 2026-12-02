@@ -1,0 +1,10 @@
+{
+  "properties": {
+    "todo": { "type": "string" },
+    "session_id": { "type": "string" }
+  },
+  "optionalProperties": {
+    "md_content": { "type": "string" },
+    "type": { "enum": ["unknown", "task", "bug", "feature", "chore", "milestone"] }
+  }
+}

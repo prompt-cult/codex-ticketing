@@ -60,6 +60,7 @@ local jsonic = require("lunet.jsonic")
 local trace = require("app.trace")
 local store_mod = require("app.store")
 local ui = require("app.ui")
+local tool_validators = require("app.generated.tool_validators")
 
 local MCP_VERSION = "2024-11-05"
 local STREAMABLE_HTTP_VERSION = "2025-03-26"
@@ -272,11 +273,10 @@ local function error_id(msg)
     return nil
 end
 
--- ─── JTD-style legal parameter sets (RFC 8927, issue #18 of the
--- reference implementation) ─────────────────────────────────────────────
--- Each tool's legal set is exactly its declared params. Unknown keys,
--- missing required params, wrong types and illegal enum values are rejected
--- before the handler runs, with the reference's stable envelope codes.
+-- ─── JTD tool parameter validation ────────────────────────────────────────
+-- Validators are generated from schemas/tool-*.jtd.json by just ui-codegen.
+-- Unknown keys, missing required params, wrong types and illegal enum values
+-- are rejected before the handler runs, with stable envelope codes.
 --
 --   E_<TOOL>_MISSING_<PARAM>   missing required param
 --   E_<TOOL>_BAD_<PARAM>        wrong type / illegal enum value
@@ -286,102 +286,8 @@ end
 local TYPE_ENUM = { "unknown", "task", "bug", "feature", "chore", "milestone" }
 local STATUS_ENUM = { "pending", "in_progress", "completed", "cancelled", "superseded" }
 
-local function enum_contains(enum, v)
-    for _, e in ipairs(enum) do
-        if e == v then return true end
-    end
-    return false
-end
-
--- tool params: required = {name=kind}, optional = {name=kind}
--- kind: "string" | "integer" | "boolean" | "enum" | "array-enum"
-local TOOL_PARAMS = {
-    ticket_add = {
-        required = { todo = "string", session_id = "string" },
-        optional = { md_content = "string", type = "enum" },
-    },
-    ticket_get = {
-        required = { id = "integer" },
-        optional = {},
-    },
-    ticket_list = {
-        required = {},
-        optional = {
-            session_id = "string", status = "enum", type = "enum",
-            types = "array-enum", include_deleted = "boolean", all = "boolean",
-        },
-    },
-    ticket_comment = {
-        required = { id = "integer", content = "string", session_id = "string" },
-        optional = {},
-    },
-    ticket_status = {
-        required = { id = "integer", session_id = "string", status = "enum" },
-        optional = {},
-    },
-    ticket_rules = { required = {}, optional = {} },
-    ticket_help = { required = {}, optional = {} },
-    ticket_session_id = {
-        required = { session_id = "string" },
-        optional = {},
-    },
-}
-
-local function kind_ok(kind, v, enum)
-    if kind == "string" then return type(v) == "string" end
-    if kind == "integer" then
-        return type(v) == "number" and v == math.floor(v) and v >= 0 and v <= 4294967295
-    end
-    if kind == "boolean" then return type(v) == "boolean" end
-    if kind == "enum" then
-        return type(v) == "string" and enum_contains(enum, v)
-    end
-    if kind == "array-enum" then
-        if type(v) ~= "table" or v == jsonic.null then return false end
-        for key, item in pairs(v) do
-            if type(key) ~= "number" or key < 1 or key ~= math.floor(key) then return false end
-            if type(item) ~= "string" or not enum_contains(enum, item) then return false end
-        end
-        return true
-    end
-    return false
-end
-
 local function validate_args(tool, args)
-    local spec = TOOL_PARAMS[tool]
-    local errors = {}
-    if type(args) ~= "table" or args == jsonic.null then
-        errors[1] = { instancePath = "", schemaPath = "/properties" }
-        return errors
-    end
-    local function enum_for(name)
-        if name == "type" or name == "types" then return TYPE_ENUM end
-        if name == "status" then return STATUS_ENUM end
-        return nil
-    end
-    for name, kind in pairs(spec.required) do
-        if args[name] == nil then
-            errors[#errors + 1] = { instancePath = "", schemaPath = "/properties/" .. name }
-        elseif not kind_ok(kind, args[name], enum_for(name)) then
-            errors[#errors + 1] = { instancePath = "/" .. name, schemaPath = "/properties/" .. name .. "/type" }
-        end
-    end
-    for name, kind in pairs(spec.optional) do
-        if args[name] ~= nil then
-            local path = (kind == "enum" or kind == "array-enum")
-                and "/optionalProperties/" .. name .. "/enum"
-                or "/optionalProperties/" .. name .. "/type"
-            if not kind_ok(kind, args[name], enum_for(name)) then
-                errors[#errors + 1] = { instancePath = "/" .. name, schemaPath = path }
-            end
-        end
-    end
-    for k in pairs(args) do
-        if not spec.required[k] and not spec.optional[k] then
-            errors[#errors + 1] = { instancePath = "/" .. k, schemaPath = "" }
-        end
-    end
-    return errors
+    return tool_validators[tool].validate(args)
 end
 
 local function jtd_fail(tool, errors)
@@ -398,6 +304,8 @@ local function jtd_fail(tool, errors)
         or first.schemaPath:match("^/properties/(%w+)/enum$")
         or first.schemaPath:match("^/optionalProperties/(%w+)/type$")
         or first.schemaPath:match("^/optionalProperties/(%w+)/enum$")
+        or first.schemaPath:match("^/optionalProperties/(%w+)/elements/type$")
+        or first.schemaPath:match("^/optionalProperties/(%w+)/elements/enum$")
     if bad then
         local is_enum = first.schemaPath:find("/enum$") ~= nil
         local legal = (bad == "type" or bad == "types") and TYPE_ENUM or STATUS_ENUM
@@ -422,44 +330,6 @@ local function jtd_fail(tool, errors)
         code = "E_" .. lower:upper() .. "_NOT_AN_OBJECT",
         message = "ticket_" .. lower .. " takes an object with exactly its declared params",
     }
-end
-
-local function corrected_call(tool, args)
-    local spec = TOOL_PARAMS[tool]
-    local corrected = {}
-    local object_args = is_object(args) and args or {}
-    local function add_value(name, kind, required)
-        local value = object_args[name]
-        if value == nil then
-            if required then corrected[name] = "<fill: " .. name .. ">" end
-            return
-        end
-        if kind_ok(kind, value, (name == "type" or name == "types") and TYPE_ENUM
-            or (name == "status" and STATUS_ENUM or nil)) then
-            corrected[name] = value
-            return
-        end
-        if kind == "enum" then
-            if name == "type" then
-                corrected[name] = "unknown"
-            elseif name == "status" and required then
-                corrected[name] = "pending"
-            end
-        elseif kind == "array-enum" and type(value) == "table" then
-            local valid = {}
-            for _, item in ipairs(value) do
-                if type(item) == "string" and enum_contains(TYPE_ENUM, item) then
-                    valid[#valid + 1] = item
-                end
-            end
-            if #valid > 0 then corrected[name] = valid end
-        elseif required then
-            corrected[name] = "<fill: " .. name .. ">"
-        end
-    end
-    for name, kind in pairs(spec.required) do add_value(name, kind, true) end
-    for name, kind in pairs(spec.optional) do add_value(name, kind, false) end
-    return corrected
 end
 
 -- ─── Tool schemas (MCP inputSchema) ────────────────────────────────────
@@ -559,6 +429,54 @@ local tools = {
         },
     },
 }
+
+local tool_by_name = {}
+for _, tool in ipairs(tools) do tool_by_name[tool.name] = tool end
+
+local function corrected_call(tool, args)
+    local schema = tool_by_name[tool].inputSchema
+    local corrected = {}
+    local object_args = is_object(args) and args or {}
+    local required = {}
+    for _, name in ipairs(schema.required or {}) do required[name] = true end
+
+    local function property_valid(name, value)
+        local prefix = "/" .. name
+        for _, err in ipairs(tool_validators[tool].validate({ [name] = value })) do
+            if err.instancePath == prefix or err.instancePath:sub(1, #prefix + 1) == prefix .. "/" then
+                return false
+            end
+        end
+        return true
+    end
+
+    for name, prop in pairs(schema.properties) do
+        local value = object_args[name]
+        if value == nil then
+            if required[name] then corrected[name] = "<fill: " .. name .. ">" end
+        elseif property_valid(name, value) then
+            corrected[name] = value
+        elseif prop.enum then
+            if name == "type" then
+                corrected[name] = "unknown"
+            elseif name == "status" and required[name] then
+                corrected[name] = "pending"
+            elseif required[name] then
+                corrected[name] = "<fill: " .. name .. ">"
+            end
+        elseif prop.type == "array" and prop.items and prop.items.enum
+            and type(value) == "table" and value ~= jsonic.null then
+            local valid = {}
+            for _, item in ipairs(value) do
+                if property_valid(name, { item }) then valid[#valid + 1] = item end
+            end
+            if #valid > 0 then corrected[name] = valid end
+        elseif required[name] then
+            corrected[name] = "<fill: " .. name .. ">"
+        end
+    end
+    return corrected
+end
 
 -- ─── Response rendering (reference shapes) ──────────────────────────────
 
@@ -672,14 +590,14 @@ local HELP_TEXT = table.concat({
 
 local function handle_tool_call(name, args)
     trace.info("TOOL", "Calling tool: %s", tostring(name))
-    if type(name) ~= "string" or not TOOL_PARAMS[name] then
+    if type(name) ~= "string" or not tool_validators[name] then
         return {
             content = {{ type = "text", text = "Unknown tool: " .. tostring(name) }},
             isError = true,
         }
     end
 
-    -- JTD-style schema validation before touching the store.
+    -- JTD schema validation before touching the store.
     local errors = validate_args(name, args)
     if #errors > 0 then
         local jtd = jtd_fail(name, errors)

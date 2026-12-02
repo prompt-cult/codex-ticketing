@@ -1,0 +1,7 @@
+{
+  "properties": {
+    "id": { "type": "uint32" },
+    "session_id": { "type": "string" },
+    "status": { "enum": ["pending", "in_progress", "completed", "cancelled", "superseded"] }
+  }
+}

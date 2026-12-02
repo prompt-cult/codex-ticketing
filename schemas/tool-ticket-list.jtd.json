@@ -1,0 +1,10 @@
+{
+  "optionalProperties": {
+    "session_id": { "type": "string" },
+    "status": { "enum": ["pending", "in_progress", "completed", "cancelled", "superseded"] },
+    "type": { "enum": ["unknown", "task", "bug", "feature", "chore", "milestone"] },
+    "types": { "elements": { "enum": ["unknown", "task", "bug", "feature", "chore", "milestone"] } },
+    "include_deleted": { "type": "boolean" },
+    "all": { "type": "boolean" }
+  }
+}

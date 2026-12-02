@@ -1,0 +1,5 @@
+{
+  "properties": {
+    "session_id": { "type": "string" }
+  }
+}

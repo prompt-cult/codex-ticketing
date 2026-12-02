@@ -2,6 +2,12 @@ local record M
    run: function(root: string, mode: string): boolean, string
 end
 
+local record LuaValidator
+   tool: string
+   schema: string
+   module: string
+end
+
 local function quote(value: string): string
    return "'" .. value:gsub("'", "'\\''") .. "'"
 end
@@ -64,6 +70,72 @@ function M.run(root: string, mode: string): boolean, string
          os.execute("rm -rf " .. quote(tmp_dir))
          return false, "generated validator drift: " .. output .. " (run just ui-codegen)"
       end
+   end
+
+   local lua_validators: {LuaValidator} = {
+      { tool = "ticket_add", schema = "tool-ticket-add", module = "tool_ticket_add" },
+      { tool = "ticket_get", schema = "tool-ticket-get", module = "tool_ticket_get" },
+      { tool = "ticket_list", schema = "tool-ticket-list", module = "tool_ticket_list" },
+      { tool = "ticket_comment", schema = "tool-ticket-comment", module = "tool_ticket_comment" },
+      { tool = "ticket_status", schema = "tool-ticket-status", module = "tool_ticket_status" },
+      { tool = "ticket_rules", schema = "tool-empty", module = "tool_empty" },
+      { tool = "ticket_help", schema = "tool-empty", module = "tool_empty" },
+      { tool = "ticket_session_id", schema = "tool-ticket-session-id", module = "tool_ticket_session_id" },
+   }
+   os.execute("mkdir -p " .. quote(root .. "/app/generated"))
+   for _, validator in ipairs(lua_validators) do
+      local schema = root .. "/schemas/" .. validator.schema .. ".jtd.json"
+      local output = root .. "/app/generated/" .. validator.module .. ".lua"
+      local raw = tmp_dir .. "/" .. validator.module .. ".raw"
+      local generated = tmp_dir .. "/" .. validator.module .. ".lua"
+      local command = quote(codegen) .. " --target lua " .. quote(schema)
+         .. " > " .. quote(raw) .. " 2>&1; printf '\\n__EXIT__%s' \"$?\""
+      local pipe = assert(io.popen(command))
+      local captured = pipe:read("*a") or ""
+      pipe:close()
+      local exit_code = captured:match("\n__EXIT__(%d+)$")
+      captured = captured:gsub("\n__EXIT__%d+$", "")
+      if exit_code ~= "0" then
+         os.execute("rm -rf " .. quote(tmp_dir))
+         return false, "jtd-codegen failed for " .. validator.schema .. ":\n" .. captured
+      end
+      local adapted, replacements = read_file(raw):gsub(
+         'local dkjson = require%("dkjson"%)',
+         'local dkjson = require("lunet.jsonic")'
+      )
+      if replacements ~= 1 then
+         os.execute("rm -rf " .. quote(tmp_dir))
+         return false, "unexpected Lua emitter output for " .. validator.schema
+      end
+      write_file(generated, adapted)
+      if mode == "--write" then
+         write_file(output, adapted)
+      elseif read_file(output) ~= adapted then
+         os.execute("diff -u " .. quote(output) .. " " .. quote(generated))
+         os.execute("rm -rf " .. quote(tmp_dir))
+         return false, "generated validator drift: " .. output .. " (run just ui-codegen)"
+      end
+   end
+
+   local registry = root .. "/app/generated/tool_validators.lua"
+   local registry_lines: {string} = { "local M = {" }
+   for _, validator in ipairs(lua_validators) do
+      registry_lines[#registry_lines + 1] = "   " .. validator.tool
+         .. ' = require("app.generated.' .. validator.module .. '"),'
+   end
+   registry_lines[#registry_lines + 1] = "}"
+   registry_lines[#registry_lines + 1] = ""
+   registry_lines[#registry_lines + 1] = "return M"
+   registry_lines[#registry_lines + 1] = ""
+   local expected_registry = table.concat(registry_lines, "\n")
+   local generated_registry = tmp_dir .. "/tool_validators.lua"
+   write_file(generated_registry, expected_registry)
+   if mode == "--write" then
+      write_file(registry, expected_registry)
+   elseif read_file(registry) ~= expected_registry then
+      os.execute("diff -u " .. quote(registry) .. " " .. quote(generated_registry))
+      os.execute("rm -rf " .. quote(tmp_dir))
+      return false, "generated validator registry drift: " .. registry .. " (run just ui-codegen)"
    end
 
    local barrel = root .. "/app/web/validators.mjs"
