@@ -92,6 +92,8 @@ cp -R "$ROOT/app" "$WORK/app"
 cp "$ROOT/plugin.json" "$ROOT/mcp.json" "$ROOT/run.sh" \
    "$ROOT/README.md" "$ROOT/README-CN.md" "$WORK/"
 cp -R "$ROOT/skills" "$WORK/skills"
+mkdir -p "$WORK/scripts"
+cp "$ROOT/scripts/launchagent.sh" "$WORK/scripts/launchagent.sh"
 mkdir -p "$WORK/.agents/plugins"
 cp "$ROOT/.agents/plugins/marketplace.json" "$WORK/.agents/plugins/marketplace.json"
 cp "$ROOT/test/test_mcp_flow.sh" "$WORK/test_mcp_flow.sh" 2>/dev/null || true

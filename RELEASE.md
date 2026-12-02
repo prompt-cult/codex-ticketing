@@ -20,10 +20,12 @@ digest beside each asset:
 - `app/` — the MCP server (Streamable HTTP + legacy SSE, 8 ticket tools)
 - `lunet-run[.exe]` + `lunet/` — the pinned upstream runtime, including the
   SQLite driver used by the ticket store
-- `run.sh` (`run.cmd` on Windows) — launcher (default port 8080,
+- `run.sh` (`run.cmd` on Windows) — launcher (default port 8099,
   `PORT`/`HOST` env). Ticket DB: `TICKETS_DB` env > `--repo-local` flag
   (`<git repo root>/.ticketing/tickets.db`) > default
   `~/.codex/ticketing/tickets.db` (shared, dir created at startup).
+- `scripts/launchagent.sh` — macOS per-user LaunchAgent manager
+  (`install|upgrade|status|uninstall|render`) for `org.prompt-cult.codex-ticketing`.
 - `skills/codex-ticketing/serve.sh` — server lifecycle wrapper
   (status/start/stop/restart) with a pid file beside the ticket DB
 - `plugin.json`, `mcp.json`, `skills/`, `.agents/plugins/marketplace.json` —
@@ -36,9 +38,9 @@ digest beside each asset:
 tar -xzf codex-ticketing-macos.tar.gz   # or the archive for your platform
 cd codex-ticketing-macos                # (extract dir)
 ./run.sh                                # or run.cmd on Windows
-# UI:        http://127.0.0.1:8080/ui
-# MCP:       http://127.0.0.1:8080/mcp  (Streamable HTTP)
-# Flow test: ./test_mcp_flow.sh 8080
+# UI:        http://127.0.0.1:8099/ui
+# MCP:       http://127.0.0.1:8099/mcp  (Streamable HTTP)
+# Flow test: ./test_mcp_flow.sh 8099
 ```
 
 ## Install as a Codex plugin (local marketplace)
@@ -55,6 +57,21 @@ codex plugin add codex-ticketing@codex-ticketing
 `ticket_help`. Ticket bodies are immutable; comments are append-only (1000
 chars); status is the only mutation and is owner-gated; superseded tickets
 soft-delete and stay recoverable with `include_deleted`.
+
+## User-global install (macOS) and LaunchAgent
+
+```sh
+tar -xzf codex-ticketing-macos.tar.gz -C ~/.local/share/codex-ticketing/0.4.0
+~/.local/share/codex-ticketing/0.4.0/scripts/launchagent.sh install
+```
+
+Or from a checkout: `./scripts/install_global.sh` builds, installs the
+versioned release and symlinks `codex-ticketing-serve` and
+`codex-ticketing-launchagent` into `~/.local/bin`. The LaunchAgent keeps the
+shared server (`~/.codex/ticketing/tickets.db`, port 8099) alive across
+sessions and logins; `launchagent.sh status` reports launchd state, HTTP
+health and any address-in-use recorded in `~/.codex/ticketing/launchd.log`.
+See `docs/index.md` for the operator runbook.
 
 ## 中文
 
