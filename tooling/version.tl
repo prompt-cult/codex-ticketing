@@ -21,22 +21,27 @@ function M.current(): string
 	return read_version()
 end
 
--- Bump the patch component: 0.4.0 -> 0.4.1. Minor bump is a manual,
--- deliberate act, never automated here.
+-- Bump the patch component: 0.4.1 -> 0.4.2. Minor bumps remain a manual,
+-- deliberate act. Both shipped version sources move together.
 function M.bump_patch(): string
 	local old = read_version()
 	local major, minor, patch = old:match("^(%d+)%.(%d+)%.(%d+)$")
 	if major == nil then error("cannot parse version: " .. old) end
 	local new = major .. "." .. minor .. "." .. ((tonumber(patch) as integer) + 1)
-	local needle = '"version": "' .. old .. '"'
-	local fh = assert(io.open("plugin.json", "r"))
-	local body = fh:read("*a")
-	fh:close()
-	local at = body:find(needle, 1, true)
-	if at == nil then error("plugin.json has no version field") end
-	fh = assert(io.open("plugin.json", "w"))
-	fh:write(body:sub(1, at - 1) .. '"version": "' .. new .. '"' .. body:sub(at + #needle))
-	fh:close()
+
+	local function replace(path: string, needle: string, replacement: string)
+		local fh = assert(io.open(path, "r"))
+		local body = fh:read("*a")
+		fh:close()
+		local at = body:find(needle, 1, true)
+		if at == nil then error(path .. " has no version field") end
+		fh = assert(io.open(path, "w"))
+		fh:write(body:sub(1, at - 1) .. replacement .. body:sub(at + #needle))
+		fh:close()
+	end
+
+	replace("plugin.json", '"version": "' .. old .. '"', '"version": "' .. new .. '"')
+	replace("app/main.lua", 'SERVER_VERSION = "' .. old .. '"', 'SERVER_VERSION = "' .. new .. '"')
 	return new
 end
 

@@ -21,16 +21,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install actionlint and Just
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          cargo install just --version 1.57.0 --locked
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Lint GitHub Actions workflows
+        run: actionlint
+
+      - name: Install typed tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luarocks libluajit-5.1-dev
+          sudo luarocks --lua-version=5.1 install tl 0.24.8
+          sudo luarocks --lua-version=5.1 install lua-cjson
+          sudo luarocks --lua-version=5.1 install luasocket
+
+      - name: Check typed tooling
+        run: just check
+
+      - name: Enforce shell script contract
+        run: just check-shell
+
+      - name: ShellCheck every shell script
+        run: just shellcheck
+
   flow-test:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     env:
       LUNET_VERSION: v0.19.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -38,10 +70,10 @@ jobs:
       - name: Install vanilla UI check tools
         env:
           GH_TOKEN: ${{ github.token }}
-        run: make ui-init
+        run: just ui-init
 
       - name: Validate browser UI boundary
-        run: make ui-check
+        run: just ui-check
 
       - name: Install Lunet runtime dependency
         run: |
@@ -54,12 +86,12 @@ jobs:
         run: ./scripts/fetch_runtime.sh linux-amd64
 
       - name: Test legacy display-order migration
-        run: make test-ui-migration
+        run: just test-ui-migration
 
       - name: Start MCP server
         run: |
           PORT=8099 TICKETS_DB=.tmp/tickets_ci.db ./run.sh > .tmp/ci_server.log 2>&1 &
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             curl -sf --max-time 2 http://127.0.0.1:8099/ >/dev/null && break
             sleep 1
           done

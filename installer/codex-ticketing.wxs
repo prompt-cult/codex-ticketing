@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   codex-ticketing Windows MSI (WiX v4).
-  Payload: the staged release bundle tree (build-msi.ps1 generates the
-  component XML from it and passes it as BundlePath).
+  build-msi.ps1 stages the release bundle and generates component XML for the
+  payload tree. The installer adds its directory to the machine PATH.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package
@@ -17,6 +17,7 @@
 
     <Feature Id="MainFeature" Title="codex-ticketing" Level="1">
       <ComponentGroupRef Id="ProductComponents" />
+      <ComponentRef Id="PathComponent" />
     </Feature>
   </Package>
 
@@ -24,5 +25,19 @@
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="codex-ticketing" />
     </StandardDirectory>
+  </Fragment>
+
+  <Fragment>
+    <Component Id="PathComponent" Guid="*" Directory="INSTALLFOLDER">
+      <CreateFolder />
+      <Environment
+        Id="CodexTicketingPath"
+        Name="PATH"
+        Value="[INSTALLFOLDER]"
+        Action="set"
+        Part="last"
+        System="yes"
+        Permanent="no" />
+    </Component>
   </Fragment>
 </Wix>

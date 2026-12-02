@@ -4,5 +4,5 @@
     "typescript": "^7.0.2"
   },
   "name": "codex-ticketing-ui-checks",
-  "private": "true"
+  "private": true
 }

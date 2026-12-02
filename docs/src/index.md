@@ -9,7 +9,6 @@ This repository provides a small POSIX `sh` process-management shim for the
 macOS ticketing daemon:
 
 ```sh
-cd /Users/Shared/prompt-cult/codex-ticketing
 PORT=8099 ./skills/codex-ticketing/serve.sh start --repo-local
 ```
 
@@ -123,3 +122,15 @@ tail -n 100 .ticketing/server.log
 Before starting, check that the configured port is not owned by another
 process. The shim does not kill an unrelated process merely because it uses
 the same port.
+
+## Verification
+
+Run the complete isolated suite from a checkout:
+
+```sh
+just test
+```
+
+The suite checks generated validator drift, browser-boundary behavior, legacy
+display-order migration and the MCP request/response flow. Test servers use
+ephemeral loopback ports and are stopped automatically.

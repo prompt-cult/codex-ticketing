@@ -27,10 +27,11 @@ v2.2.5-46f95db，适配 Codex 基于 MCP 的插件模型。
 ## 架构
 
 - `app/main.lua` — MCP 服务器（传输改编自 `lua-lunet/lunet-mcp`
-  tag v0.20.0-issue024；MCP 2025-03-26 Streamable HTTP + 2024-11-05 SSE）。
+  tag v0.21.0-issue026；MCP 2025-03-26 Streamable HTTP + 2024-11-05 SSE）。
 - `app/store.lua` — SQLite 工单存储（`lunet.sqlite3`，WAL，独立库）。
 - `app/ui.lua` — 紧凑的会话待办 UI：`GET /ui/<session_id>/`（单会话）或
-  `/ui/`（全部会话），并提供持久化的会话内显示顺序。
+  `/ui/`（全部会话），并提供持久化的会话内显示顺序；浏览器侧按 RFC 8927
+  JTD schema 校验工单与评论，生成器位于 `app/web/generated/`。
 - `.lunet/$(LUNET_VERSION)/` — 固定的 Lunet 运行时（下载所得，不入库）。
 - `plugin.json` / `mcp.json` / `skills/` / `.agents/plugins/marketplace.json`
   — Codex 插件打包。
@@ -39,13 +40,48 @@ v2.2.5-46f95db，适配 Codex 基于 MCP 的插件模型。
 
 - macOS arm64（或匹配平台的 Lunet 运行时归档）。
 - 需要 `lua` 或 `luajit`（用于 fetcher）。
+- 浏览器边界工具需要 Node.js 22 与 npm。
+- 现有 SQLite fixture 与 JSON 测试助手需要 Python 3。
 - 插件流程需要 Codex CLI 0.169.0+。
+- 本地 Homebrew tap 部署需要 `git-veil`。
 
 ## 构建与运行
 
 ```sh
-make build          # 下载固定 Lunet 运行时与 types
+just build          # 下载固定 Lunet 运行时与 types
 ./run.sh            # :8099 启动 MCP 服务器（PORT/HOST/TICKETS_DB 环境变量）
+```
+
+### 开发工具
+
+非平凡的构建、发布、测试与部署工具使用 `tooling/` 下的 Teal；规则见
+[`AGENTS.md`](AGENTS.md)。初始化与校验：
+
+```sh
+just init
+just check
+just gen-docs
+```
+
+### macOS 用户级全局安装
+
+```sh
+./scripts/install_global.sh
+codex-ticketing-serve status
+codex-ticketing-launchagent install
+codex-ticketing-launchagent status
+```
+
+安装目录为 `~/.local/share/codex-ticketing/<version>/`，命令位于
+`~/.local/bin/`。LaunchAgent 与 PID 包装器不能同时管理同一个服务；安装
+LaunchAgent 前先停止 `serve.sh` 管理的实例。运维手册见
+[`docs/src/index.md`](docs/src/index.md)。
+
+也可通过 Homebrew 安装打包版本：
+
+```sh
+brew install prompt-cult/tap/codex-ticketing
+codex-ticketing-serve status
 ```
 
 ### 票据数据库位置
@@ -68,10 +104,11 @@ make build          # 下载固定 Lunet 运行时与 types
 ## 测试
 
 ```sh
-./run.sh            # 启动服务器
-./test/test_mcp_flow.sh   # 完整 MCP 流程（initialize、工具、add/get/list/comment/status、错误信封）
-curl http://127.0.0.1:8099/ui      # 本地网页 UI
-curl http://127.0.0.1:8099/api/stats
+just init           # 安装 LuaJIT 5.1 ABI 的 Teal、lua-cjson 与 LuaSocket
+just ui-init        # 安装固定的 validator 生成器与 JS 检查依赖
+just test           # 完整隔离测试：UI、迁移与 MCP 流程
+just ui-check       # 生成文件漂移、浏览器边界测试与 JSDoc 类型检查
+just test-mcp       # 仅在随机端口的隔离服务器上运行 MCP 流程
 ```
 
 插件使用端口 `8099`。在浏览器打开
@@ -81,14 +118,20 @@ curl http://127.0.0.1:8099/api/stats
 
 ## 发布（CI）
 
-每次 push/PR，CI 会运行完整 MCP 流程测试（`.github/workflows/ci.yml`）。
-推送 `v*` tag 时，`release.yml` 构建全部四个平台打包
-（`scripts/build_release.sh <macos|linux-amd64|linux-arm64|windows-amd64>` —
-每个都拉取固定的上游 lunet 运行时，并按 GitHub release 资产公布的
-SHA-256 digest 校验，失败即中止），随后将压缩包、逐资产 `.sha256`
-校验文件与发布说明（`RELEASE.md`）发布到 GitHub release。打包是纯
-装配（上游提供预编译 `lunet-run` 二进制），单个 Linux runner 即可
-构建全部平台。
+代码变更会触发 CI；仅文档变更会跳过。推送 `v*` tag 时，`release.yml`
+校验 tag 对应提交、检查生成文件漂移、构建四个平台归档、校验 SHA-256
+与内嵌版本、在主机构建产物上运行冒烟测试，全部通过后才发布。
+
+Homebrew token 保存在仓库的 `git-veil` 保险库中。GitHub release 发布后，
+在本地部署 formula：
+
+```sh
+just deploy-tap <version>
+brew install prompt-cult/tap/codex-ticketing
+```
+
+`deploy-tap` 通过 `git-veil cat .env` 读取密钥；GitHub Actions 不保存 tap
+token。完整流程见 [`docs/src/release.md`](docs/src/release.md)。
 
 ## 安装为 Codex 插件（本地 marketplace）
 

@@ -2,7 +2,7 @@
 --
 -- Contract parity with opencode-ticketing v2.2.5 (reference: v2.2.1/ticket.ts):
 --   * ticket body (md_content) is immutable, written once at creation
---   * comments are append-only, 1000 chars max
+--   * comments are append-only, 1000 UTF-8 code points max
 --   * the only mutation after creation is status (owner-gated)
 --   * superseded soft-deletes: deleted=1, hidden from lists, revealed by
 --     include_deleted / includeDeleted
@@ -44,6 +44,47 @@ local function now_ts()
   return os.date("!%Y-%m-%dT%H:%M:%SZ", os.time())
 end
 
+local function error_text(err)
+  if type(err) ~= "table" then return tostring(err) end
+  local message = tostring(err.message or err.error or "database error")
+  local context = {}
+  if err.op and err.op ~= "" then context[#context + 1] = "op=" .. tostring(err.op) end
+  if err.code then context[#context + 1] = "code=" .. tostring(err.code) end
+  if err.extended_code then context[#context + 1] = "extended=" .. tostring(err.extended_code) end
+  if #context == 0 then return message end
+  return message .. " (" .. table.concat(context, ", ") .. ")"
+end
+
+local function utf8_len(value)
+  local i, count = 1, 0
+  while i <= #value do
+    local lead = value:byte(i)
+    local width = 1
+    if lead >= 0xC2 and lead <= 0xDF then
+      width = 2
+    elseif lead >= 0xE0 and lead <= 0xEF then
+      width = 3
+    elseif lead >= 0xF0 and lead <= 0xF4 then
+      width = 4
+    end
+    local valid = true
+    for offset = 1, width - 1 do
+      local continuation = value:byte(i + offset)
+      if not continuation or continuation < 0x80 or continuation > 0xBF then
+        valid = false
+        break
+      end
+    end
+    if valid then
+      i = i + width
+    else
+      i = i + 1
+    end
+    count = count + 1
+  end
+  return count
+end
+
 local function error_envelope(code, message, corrected_call)
   local env = { code = code, message = message }
   if not message:find("recover with one call", 1, true) then
@@ -71,20 +112,23 @@ end
 -- Open the DB. Preferred: `create = "WAL"` (v0.15.1+ open contract creates
 -- the file and requests+verifies WAL). Fallback for older runtimes: touch
 -- the file, then set WAL via PRAGMA after connecting.
+local BUSY_TIMEOUT_MS = 5000
+
 local function open_db(path)
   if path == ":memory:" then
-    return sqlite3.connect(path, {})
+    local db, _, err = sqlite3.connect(path, { busy_timeout = BUSY_TIMEOUT_MS })
+    return db, err
   end
-  local db = sqlite3.connect(path, { create = "WAL" })
+  local db, _, err = sqlite3.connect(path, { create = "WAL", busy_timeout = BUSY_TIMEOUT_MS })
   if not db then
     local f = io.open(path, "a")
     if f then f:close() end
-    db = sqlite3.connect(path, {})
+    db, _, err = sqlite3.connect(path, { busy_timeout = BUSY_TIMEOUT_MS })
     if db then
       pcall(function() sqlite3.exec(db, "PRAGMA journal_mode=WAL") end)
     end
   end
-  return db
+  return db, err
 end
 
 -- Idempotent migration: type column (default 'unknown'), index, last_actor
@@ -130,6 +174,17 @@ local function migrate(db)
     INSERT OR IGNORE INTO ticket_display_order (ticket_id, session_id, display_order)
     SELECT id, session_id, CAST(id AS REAL) FROM ticket;
   ]])
+  -- Keep ticket creation and its UI metadata in one SQLite statement. A
+  -- trigger also makes the pair atomic across independent server processes.
+  sqlite3.exec(db, [[
+    CREATE TRIGGER IF NOT EXISTS ticket_after_insert_display_order
+    AFTER INSERT ON ticket
+    BEGIN
+      INSERT INTO ticket_display_order (ticket_id, session_id, display_order)
+      SELECT NEW.id, NEW.session_id, COALESCE(MAX(display_order), 0) + 1
+        FROM ticket_display_order WHERE session_id = NEW.session_id;
+    END;
+  ]])
   sqlite3.exec(db, "CREATE INDEX IF NOT EXISTS idx_ticket_display_order ON ticket_display_order(session_id, display_order, ticket_id)")
 
   local cols = sqlite3.query_ro(db, "PRAGMA table_info(ticket)")
@@ -149,9 +204,10 @@ local function migrate(db)
 end
 
 function store.open(path, opts)
-  local db = open_db(path)
+  local db, db_err = open_db(path)
   if not db then
-    return nil, error_envelope("E_DB_OPEN", "Failed to open database: " .. tostring(path))
+    local detail = db_err and (": " .. error_text(db_err)) or ""
+    return nil, error_envelope("E_DB_OPEN", "Failed to open database: " .. tostring(path) .. detail)
   end
   migrate(db)
   return setmetatable({ db = db }, { __index = store })
@@ -189,17 +245,12 @@ function store.add(self, args)
     "INSERT INTO ticket (created_at, updated_at, todo, md_content, status, session_id, type) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
     { ts, ts, todo, md_content, session_id, ttype })
   if not result then
-    return nil, error_envelope("E_DB_ERROR", "Database error: " .. tostring(err))
+    return nil, error_envelope("E_DB_ERROR", "Database error: " .. error_text(err))
   end
 
   local id = result.last_insert_id
-  local order_result, order_err = sqlite3.exec_params(self.db, [[
-    INSERT INTO ticket_display_order (ticket_id, session_id, display_order)
-    SELECT ?, ?, COALESCE(MAX(display_order), 0) + 1
-      FROM ticket_display_order WHERE session_id = ?
-  ]], { id, session_id, session_id })
-  if not order_result then
-    return nil, error_envelope("E_DB_ERROR", "Ticket created but display order could not be saved: " .. tostring(order_err))
+  if not id then
+    return nil, error_envelope("E_DB_ERROR", "Database error: insert did not return a ticket id")
   end
   local t = self.get(self, id)
   if not t then
@@ -240,7 +291,7 @@ function store.list(self, args)
     if not session_id or session_id == "" then
       return nil, error_envelope("E_LIST_MISSING_SESSION_ID",
         "ticket_list requires 'session_id' (the session id to query) — or all=true for every session's tickets",
-        { session_id = "<fill: the session id to query>", all = true })
+        { session_id = "<fill: the session id to query>" })
     end
     where[#where + 1] = display_order and "t.session_id = ?" or "session_id = ?"
     params[#params + 1] = session_id
@@ -369,7 +420,7 @@ function store.move_ui(self, args)
   ]], { id, neighbor_order, neighbor_id, target_order, session_id,
         id, neighbor_id, id, target_order, neighbor_id, neighbor_order })
   if not result then
-    return nil, { code = "E_ORDER_DB", message = "could not save display order: " .. tostring(err) }
+    return nil, { code = "E_ORDER_DB", message = "could not save display order: " .. error_text(err) }
   end
   if result.affected_rows ~= 2 then
     return nil, { code = "E_ORDER_STALE", message = "the order changed while you were moving this ticket; reload the list" }
@@ -403,29 +454,36 @@ function store.comment(self, args)
     return nil, error_envelope("E_COMMENT_MISSING_CONTENT",
       "ticket_comment requires 'content' — a short go/no-go note", corrected)
   end
-  if #content > 1000 then
+  if utf8_len(content) > 1000 then
     return nil, error_envelope("E_COMMENT_TOO_LONG",
-      "a comment is a short go/no-go note — done / not done / blocked (1000 chars max). Long reports never go on the ticket: put the detail in your final response (or a gist)",
+      "a comment is a short go/no-go note — done / not done / blocked (1000 UTF-8 code points max). Long reports never go on the ticket: put the detail in your final response (or a gist)",
       { id = id, content = "<fill: short note>", session_id = session_id })
   end
 
   local ts = now_ts()
-  local ok, err = sqlite3.exec_params(self.db,
+  local result, err = sqlite3.exec_params(self.db,
     "INSERT INTO ticket_comment (ticket_id, created_at, content, author_session_id) VALUES (?, ?, ?, ?)",
     { id, ts, content, session_id })
-  if not ok then
-    return nil, error_envelope("E_DB_ERROR", "Database error: " .. tostring(err))
+  if not result then
+    return nil, error_envelope("E_DB_ERROR", "Database error: " .. error_text(err))
   end
 
-  local rows = sqlite3.query_ro(self.db, "SELECT MAX(id) AS id FROM ticket_comment")
+  local id = result.last_insert_id
+  if not id then
+    return nil, error_envelope("E_DB_ERROR", "Database error: comment insert did not return an id")
+  end
   local crows = sqlite3.query_params(self.db,
     "SELECT id, ticket_id, created_at, content, author_session_id FROM ticket_comment WHERE id = ?",
-    { rows[1].id })
+    { id })
+  if not crows[1] then
+    return nil, error_envelope("E_DB_ERROR", "Database error: inserted comment could not be read")
+  end
   return crows[1], nil
 end
 
 -- Set status. The ONLY mutation. Owner-gated: session_id must be the
--- ticket's owner. superseded marks the ticket soft-deleted (deleted=1).
+-- ticket's owner. superseded marks the ticket soft-deleted (deleted=1); any
+-- other status clears deleted so a superseded ticket can be reactivated.
 -- last_actor is stamped with the caller's session id.
 function store.status(self, args)
   local id = args.id
@@ -456,14 +514,13 @@ function store.status(self, args)
       { id = id, session_id = t.session_id, status = status })
   end
 
-  local deleted = t.deleted
-  if status == "superseded" then deleted = 1 end
+  local deleted = status == "superseded" and 1 or 0
 
   local ok, err = sqlite3.exec_params(self.db,
     "UPDATE ticket SET status = ?, updated_at = ?, last_actor = ?, deleted = ? WHERE id = ?",
     { status, now_ts(), session_id, deleted, id })
   if not ok then
-    return nil, error_envelope("E_DB_ERROR", "Database error: " .. tostring(err))
+    return nil, error_envelope("E_DB_ERROR", "Database error: " .. error_text(err))
   end
   return self.get(self, id), nil
 end
@@ -504,8 +561,8 @@ function store.stats(self)
     FROM ticket
   ]])
   local s = rows[1] or {}
-  local by_type = {}
-  local by_status = {}
+  local by_type = setmetatable({}, { __jsontype = "object" })
+  local by_status = setmetatable({}, { __jsontype = "object" })
   for _, r in ipairs(sqlite3.query_ro(self.db,
     "SELECT type, COUNT(*) AS n FROM ticket WHERE deleted = 0 GROUP BY type")) do
     by_type[r.type] = r.n
@@ -522,6 +579,10 @@ function store.stats(self)
     by_type = by_type,
     by_status = by_status,
   }
+end
+
+function store.error_text(err)
+  return error_text(err)
 end
 
 function store.valid_types()

@@ -14,7 +14,7 @@
 -- Usage:
 --   lua lunet_fetch_release_<tag>.lua
 --   stdout (last line): the runtime path, e.g. .lunet/v0.7.2/lunet-run
---   All progress/diagnostics go to stderr so Makefiles can capture stdout:
+--   All progress/diagnostics go to stderr so task runners can capture stdout:
 --     LUNET_RUN := $(shell lua lunet_fetch_release_<tag>.lua)
 --
 -- Guarantees:

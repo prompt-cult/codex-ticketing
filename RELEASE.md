@@ -2,9 +2,16 @@
 
 ## Highlights
 
-- Compact session todo view with saved display ordering and keyboard controls.
-- Opening ticket Details fetches comments on demand.
-- Browser ticket and comment payloads validate against RFC 8927 JTD schemas.
+- Typed Teal tooling with a clean-clone bootstrap, generated man pages and
+  shell completions.
+- Fail-closed release automation with deterministic archives, checksum and
+  embedded-version verification, and draft-before-publish semantics.
+- Local Homebrew tap deployment backed by the repository's `git-veil` vault.
+- Hardened server lifecycle, MCP validation, SQLite concurrency and browser
+  origin handling.
+- Windows MSI and WinGet distribution alongside the four platform archives.
+- Compact session todo view with saved ordering, lazy comments and RFC 8927
+  browser-boundary validation.
 
 A ticketing plugin for Codex agents: immutable tickets, append-only comments,
 status-only mutation, session-scoped ownership — a local MCP server built on
@@ -31,12 +38,14 @@ digest beside each asset:
 - `plugin.json`, `mcp.json`, `skills/`, `.agents/plugins/marketplace.json` —
   Codex plugin packaging (local marketplace)
 - `test_mcp_flow.sh` — the full MCP flow test
+- `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY.md` — license and notice files
 
 ## Quick start
 
 ```sh
-tar -xzf codex-ticketing-macos.tar.gz   # or the archive for your platform
-cd codex-ticketing-macos                # (extract dir)
+mkdir -p codex-ticketing-macos
+tar -xzf codex-ticketing-macos.tar.gz -C codex-ticketing-macos
+cd codex-ticketing-macos
 ./run.sh                                # or run.cmd on Windows
 # UI:        http://127.0.0.1:8099/ui
 # MCP:       http://127.0.0.1:8099/mcp  (Streamable HTTP)
@@ -61,8 +70,9 @@ soft-delete and stay recoverable with `include_deleted`.
 ## User-global install (macOS) and LaunchAgent
 
 ```sh
-tar -xzf codex-ticketing-macos.tar.gz -C ~/.local/share/codex-ticketing/0.4.0
-~/.local/share/codex-ticketing/0.4.0/scripts/launchagent.sh install
+mkdir -p ~/.local/share/codex-ticketing/@VERSION@
+tar -xzf codex-ticketing-macos.tar.gz -C ~/.local/share/codex-ticketing/@VERSION@
+~/.local/share/codex-ticketing/@VERSION@/scripts/launchagent.sh install
 ```
 
 Or from a checkout: `./scripts/install_global.sh` builds, installs the
@@ -71,7 +81,7 @@ versioned release and symlinks `codex-ticketing-serve` and
 shared server (`~/.codex/ticketing/tickets.db`, port 8099) alive across
 sessions and logins; `launchagent.sh status` reports launchd state, HTTP
 health and any address-in-use recorded in `~/.codex/ticketing/launchd.log`.
-See `docs/index.md` for the operator runbook.
+See `docs/src/index.md` for the operator runbook.
 
 ## 中文
 
@@ -79,4 +89,5 @@ See `docs/index.md` for the operator runbook.
 `app/` MCP 服务器、上游 lua-lunet/lunet v0.19.0 运行时（含 SQLite 驱动）、
 `run.sh`（Windows 为 `run.cmd`）启动脚本、Codex 插件打包文件（plugin.json、
 mcp.json、skills/、marketplace.json）以及完整 MCP 流程测试脚本。每个资产旁
-均附 `.sha256` 校验文件。安装方式见上方命令；工具契约通过 `ticket_help` 获取。
+均附 `.sha256` 校验文件，并包含 `LICENSE-MIT`、`LICENSE-APACHE` 与
+`THIRD_PARTY.md`。安装方式见上方命令；工具契约通过 `ticket_help` 获取。

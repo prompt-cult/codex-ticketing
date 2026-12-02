@@ -18,7 +18,7 @@ end
 
 local ok, tl = pcall(require, "tl")
 if not ok then
-	io.stderr:write("ERROR: Teal (tl) not installed for the LuaJIT 5.1 ABI. Run: make init\n")
+	io.stderr:write("ERROR: Teal (tl) not installed for the LuaJIT 5.1 ABI. Run: just init\n")
 	os.exit(1)
 end
 tl.loader()

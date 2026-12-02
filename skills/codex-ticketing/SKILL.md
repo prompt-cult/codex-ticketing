@@ -48,7 +48,7 @@ On macOS the service can run as a per-user LaunchAgent
 `org.prompt-cult.codex-ticketing`): it survives sessions and logins via
 `RunAtLoad` + `KeepAlive`, and refuses to install while a serve.sh-managed
 server holds the pid file — the two lifecycles must never compete. See
-[`docs/index.md`](../../docs/index.md) for the operator runbook.
+[`docs/src/index.md`](../../docs/src/index.md) for the operator runbook.
 
 ## Server lifecycle
 
@@ -74,7 +74,7 @@ The PID file and log live beside the selected database: `.ticketing/server.pid`
 and `.ticketing/server.log` for `--repo-local`, or beside `TICKETS_DB` when it
 is set. The shim uses `setsid` when available on macOS and always detaches
 stdin, so the daemon survives the shell that started it. See the repository's
-[`docs/index.md`](../../docs/index.md) for the operator-facing runbook.
+[`docs/src/index.md`](../../docs/src/index.md) for the operator-facing runbook.
 
 ## Browser todo list
 
@@ -89,6 +89,15 @@ completed/cancelled tickets. The all-session view is for browsing and does not o
 ticket from the collapsed `+ Add` control; in a session view, the current
 session id is applied automatically. Expanding a ticket's `Details` loads its
 append-only comments with their author session ids and timestamps.
+
+## Foreground work
+
+When the user says a ticket or task must be worked **in the foreground**, the
+outer (coordinator) agent does the work itself: no background subagent and no
+delegation of that work. Foreground work stays live in front of the user because
+it is either **HiTL (human-in-the-loop)**, where the human approves or acts at
+each step, or **HoTL (human-on-the-loop)**, where the human watches in real time
+and can halt the work at any moment.
 
 ## Flow
 

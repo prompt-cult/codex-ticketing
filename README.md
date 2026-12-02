@@ -28,7 +28,7 @@ recover in one call.
 ## Architecture
 
 - `app/main.lua` — MCP server (transport adapted from `lua-lunet/lunet-mcp`
-  tag v0.20.0-issue024; MCP 2025-03-26 Streamable HTTP + 2024-11-05 SSE).
+  tag v0.21.0-issue026; MCP 2025-03-26 Streamable HTTP + 2024-11-05 SSE).
 - `app/store.lua` — SQLite ticket store (`lunet.sqlite3`, WAL, separate DB).
 - `app/ui.lua` — compact session-scoped todo UI at `GET /ui/<session_id>/`
   (or all sessions at `/ui`). Its vanilla modules live in `app/web/`; ticket
@@ -42,17 +42,31 @@ recover in one call.
 
 - macOS arm64 (or the matching Lunet runtime archive for your platform).
 - `lua` or `luajit` available for the fetcher.
+- Node.js 22 and npm for the browser-boundary tooling.
+- Python 3 for the existing SQLite fixture and JSON test helpers.
 - Codex CLI 0.169.0+ for the plugin flow.
+- `git-veil` only for the local Homebrew tap deploy.
 
 ## Build & run
 
 ```sh
-make build          # fetch pinned Lunet runtime + types
+just build          # fetch pinned Lunet runtime + types
 ./run.sh            # MCP server on :8099 (PORT/HOST/TICKETS_DB env)
 ```
 
 The default port is 8099, matching the plugin's `mcp.json`; override with
 `PORT` (or `HOST`).
+
+## Development tooling
+
+Non-trivial build, release, test, and deployment tooling is typed Teal under
+`tooling/`; see [`AGENTS.md`](AGENTS.md). Bootstrap and verify it with:
+
+```sh
+just init
+just check
+just gen-docs
+```
 
 ## Personal global installation (macOS)
 
@@ -73,6 +87,13 @@ The LaunchAgent and the PID wrapper must never run at the same time:
 `launchagent install` refuses while a `serve.sh`-managed server holds the
 pid file, and `serve.sh` refuses to start when the port is already answered.
 
+Homebrew users can install the packaged release instead:
+
+```sh
+brew install prompt-cult/tap/codex-ticketing
+codex-ticketing-serve status
+```
+
 ### macOS managed service shim
 
 Run the POSIX shim from this repository. It owns one PID file and one log
@@ -80,7 +101,6 @@ file beside the selected SQLite database, and it refuses to start a second
 copy when the PID is still alive.
 
 ```sh
-cd /Users/Shared/prompt-cult/codex-ticketing
 PORT=8099 ./skills/codex-ticketing/serve.sh start --repo-local
 PORT=8099 ./skills/codex-ticketing/serve.sh status --repo-local
 PORT=8099 ./skills/codex-ticketing/serve.sh restart --repo-local
@@ -93,7 +113,7 @@ With `--repo-local`, the database is `.ticketing/tickets.db`, the PID is
 elsewhere; the PID and log are then beside that database. The shim is a
 process manager, not a launchd registration: run it from a login shell or
 add the same command to a user-owned launchd plist if automatic login-start
-is required. See the [service operations page](docs/index.md).
+is required. See the [service operations page](docs/src/index.md).
 
 ### Ticket DB location
 
@@ -114,12 +134,11 @@ files stay where they are — point `TICKETS_DB` at an old file to read it.
 ## Test
 
 ```sh
-./run.sh            # server running
-./test/test_mcp_flow.sh   # full MCP flow (initialize, tools, add/get/list/comment/status, error envelopes)
-curl http://127.0.0.1:8099/ui      # all sessions
-# In a browser: http://127.0.0.1:8099/ui/SESSION_ID/ for one session
-make ui-init              # one-time pinned validator/checker setup
-make ui-check             # generated validators, boundary tests, JSDoc typecheck
+just init           # Teal, lua-cjson and LuaSocket for the LuaJIT 5.1 ABI
+just ui-init        # pinned validator generator + JS checker dependencies
+just test           # full isolated suite: UI, migration and MCP flow
+just ui-check       # generated-file drift, browser-boundary tests and JSDoc typecheck
+just test-mcp       # MCP flow only, against an isolated ephemeral-port server
 ```
 
 To run the server as a managed background daemon, use the skill's wrapper
@@ -142,7 +161,7 @@ immutable body, status, or creation id.
 
 ## Single-file embedded executable (L5 stretch)
 
-`make embed` builds `codex-ticketing-macos-arm64.run` (in
+`just embed` builds `codex-ticketing-macos-arm64.run` (in
 `.tmp/dist/codex-ticketing-macos-arm64/`): the app's Lua tree is compiled
 INTO the binary via the official Lunet release SDK
 (`lunet-macos-sdk.tar.gz`, v0.19.0) — `generate_embed_scripts.lua` →
@@ -151,17 +170,25 @@ the optional extension loaders (`lunet.http`, `sqlite3`, `jsonic`, …), so
 the runtime's `lunet/` loader tree is staged beside the binary (documented
 SDK caveat). The app self-locates loaders (`.lunet/<ver>/` or `./lunet/`).
 
-## Release (CI)
+## Release and local tap deploy
 
-CI runs the full MCP flow test on every push/PR (`.github/workflows/ci.yml`).
-On a `v*` tag, `release.yml` builds all four platform bundles
-(`scripts/build_release.sh <macos|linux-amd64|linux-arm64|windows-amd64>` —
-each fetches the pinned upstream lunet runtime and verifies its SHA-256
-against the digest GitHub publishes per release asset, fail-closed), then
-publishes the archives + per-asset `.sha256` digests + release notes
-(`RELEASE.md`) to the GitHub release. Bundling is pure packaging (upstream
-ships prebuilt `lunet-run` binaries), so one Linux runner builds every
-platform.
+CI runs the full local suite on code changes; docs-only pushes are skipped.
+On a `v*` tag, `release.yml` validates the tagged commit, checks generated-file
+drift, builds all four platform bundles, verifies checksums and embedded
+versions, smoke-tests the host archive, and publishes only after every gate
+passes.
+
+The Homebrew token stays in the repository's `git-veil` vault. After the GitHub
+release is published, deploy the formula locally:
+
+```sh
+just deploy-tap <version>
+brew install prompt-cult/tap/codex-ticketing
+```
+
+`deploy-tap` reads `.env` with `git-veil cat .env`; no tap token is stored in
+GitHub Actions. See [`docs/src/release.md`](docs/src/release.md) for the full
+release and solo-deploy runbook.
 
 ## Install as a Codex plugin (local marketplace)
 

@@ -11,6 +11,8 @@
 --   PORT               - Server port (default 8099)
 --   HOST               - Bind host (default 127.0.0.1)
 --   TICKETS_DB        - SQLite path override (highest priority, beats --repo-local)
+--   LUNET_VERSION     - runtime loader version (default v0.19.0)
+--   CORS_ORIGINS      - comma-separated exact browser origins allowed by CORS
 --   MCP_TRACE         - off|error|warn|info|debug|trace
 --
 -- Command line:
@@ -24,9 +26,10 @@ io.stderr:setvbuf('no')
 -- sqlite3, jsonic, …). Works both when running via lunet-run from the repo
 -- root and when the app is embedded in a .run with the lunet/ tree beside it.
 local function prepend_module_path()
+    local version = os.getenv("LUNET_VERSION") or "v0.19.0"
     local entries = {
-        { "path", ".lunet/v0.19.0/?.lua" },
-        { "cpath", ".lunet/v0.19.0/?.so" },
+        { "path", ".lunet/" .. version .. "/?.lua" },
+        { "cpath", ".lunet/" .. version .. "/?.so" },
         { "cpath", "./?.so" },
     }
     for _, e in ipairs(entries) do
@@ -66,11 +69,8 @@ local SERVER_VERSION = "0.4.1"
 
 local EMPTY_OBJECT = setmetatable({}, { __jsontype = "object" })
 
-local CORS = {
-    origin = "*",
-    methods = { "GET", "POST", "DELETE", "OPTIONS" },
-    headers = { "Content-Type", "Mcp-Session-Id", "Last-Event-ID", "MCP-Protocol-Version" },
-}
+local CORS_METHODS = { "GET", "POST", "DELETE", "OPTIONS" }
+local CORS_HEADERS = { "Content-Type", "Mcp-Session-Id", "Last-Event-ID", "MCP-Protocol-Version" }
 
 local function load_env_file(path)
     local file = io.open(path, "r")
@@ -93,6 +93,37 @@ end
 
 load_env_file(".env")
 
+local configured_origins = {}
+for origin in (getenv("CORS_ORIGINS") or ""):gmatch("[^,]+") do
+    origin = origin:match("^%s*(.-)%s*$")
+    if origin ~= "" and origin ~= "*" then
+        configured_origins[#configured_origins + 1] = origin
+    end
+end
+
+local function cors_for_request(request)
+    local headers = request.headers or {}
+    local origin = headers.origin
+    if not origin or origin == "" then return nil end
+    local allowed = false
+    for _, configured in ipairs(configured_origins) do
+        if origin == configured then
+            allowed = true
+            break
+        end
+    end
+    local host = headers.host
+    if not allowed and host and origin == "http://" .. host then
+        allowed = true
+    end
+    if not allowed then return nil end
+    return {
+        origin = origin,
+        methods = CORS_METHODS,
+        headers = CORS_HEADERS,
+    }
+end
+
 -- DB path (store itself opens inside the event-loop coroutine below).
 -- Resolution order (highest priority first):
 --   1. TICKETS_DB env var      -> exact path as given
@@ -100,20 +131,39 @@ load_env_file(".env")
 --   3. default                 -> ~/.codex/ticketing/tickets.db (shared,
 --                                 one ticket DB across all sessions/repos)
 -- The parent directory is created at startup in all three modes.
-local function shell_quote(s)
-    return "'" .. s:gsub("'", "'\\''") .. "'"
+local is_windows = package.config:sub(1, 1) == "\\"
+
+local function quote_path(path)
+    if is_windows then return '"' .. path .. '"' end
+    return "'" .. path:gsub("'", "'\\''") .. "'"
+end
+
+local function command_ok(status)
+    return status == true or status == 0
 end
 
 local function ensure_dir(path)
-    if os.execute("mkdir -p " .. shell_quote(path)) ~= 0 then
+    local command = is_windows
+        and ("if not exist " .. quote_path(path) .. " mkdir " .. quote_path(path) .. " 2>NUL")
+        or ("mkdir -p " .. quote_path(path))
+    if not command_ok(os.execute(command)) then
         error("codex-ticketing: cannot create ticket DB directory: " .. path)
     end
 end
 
 local function find_repo_root()
-    local dir = getenv("PWD") or "."
-    while dir do
-        if os.execute("test -d " .. shell_quote(dir .. "/.git")) == 0 then
+    local dir = (getenv("PWD") or "."):gsub("\\", "/")
+    while dir and dir ~= "" do
+        local git_path = dir .. "/.git"
+        local file = io.open(git_path, "rb")
+        if file then
+            file:close()
+            return dir
+        end
+        local command = is_windows
+            and ("if exist " .. quote_path(git_path) .. " (exit /b 0) else (exit /b 1)")
+            or ("test -e " .. quote_path(git_path))
+        if command_ok(os.execute(command)) then
             return dir
         end
         if dir == "/" then break end
@@ -136,7 +186,7 @@ else
     db_path = home .. "/.codex/ticketing/tickets.db"
 end
 do
-    local parent = db_path:match("^(.*)/[^/]+$")
+    local parent = db_path:match("^(.*)[/\\][^/\\]+$")
     if parent and parent ~= "" then
         ensure_dir(parent)
     end
@@ -175,12 +225,51 @@ end
 local function jsonrpc_error(id, code, message)
     return jsonic.encode({
         jsonrpc = "2.0",
-        id = id,
+        id = id == nil and jsonic.null or id,
         error = {
             code = code,
             message = message,
         },
     })
+end
+
+local function is_object(value)
+    if type(value) ~= "table" or value == jsonic.null then return false end
+    for key in pairs(value) do
+        if type(key) == "number" then return false end
+    end
+    return true
+end
+
+local function valid_id(value)
+    if value == nil or value == jsonic.null or type(value) == "string" then return true end
+    return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function validate_envelope(msg)
+    if not is_object(msg) or msg.jsonrpc ~= "2.0" or not valid_id(msg.id) then
+        return -32600, "Invalid Request"
+    end
+    if msg.method == nil then
+        local has_result = msg.result ~= nil
+        local has_error = msg.error ~= nil
+        if has_result == has_error then
+            return -32600, "Invalid Request"
+        end
+        return nil
+    end
+    if type(msg.method) ~= "string" or msg.method == "" then
+        return -32600, "Invalid Request"
+    end
+    if msg.params ~= nil and type(msg.params) ~= "table" then
+        return -32602, "Invalid params"
+    end
+    return nil
+end
+
+local function error_id(msg)
+    if type(msg) == "table" and valid_id(msg.id) then return msg.id end
+    return nil
 end
 
 -- ─── JTD-style legal parameter sets (RFC 8927, issue #18 of the
@@ -205,7 +294,7 @@ local function enum_contains(enum, v)
 end
 
 -- tool params: required = {name=kind}, optional = {name=kind}
--- kind: "string" | "integer" | "boolean" | "enum" | "array-string"
+-- kind: "string" | "integer" | "boolean" | "enum" | "array-enum"
 local TOOL_PARAMS = {
     ticket_add = {
         required = { todo = "string", session_id = "string" },
@@ -219,7 +308,7 @@ local TOOL_PARAMS = {
         required = {},
         optional = {
             session_id = "string", status = "enum", type = "enum",
-            types = "array-string", include_deleted = "boolean", all = "boolean",
+            types = "array-enum", include_deleted = "boolean", all = "boolean",
         },
     },
     ticket_comment = {
@@ -247,10 +336,11 @@ local function kind_ok(kind, v, enum)
     if kind == "enum" then
         return type(v) == "string" and enum_contains(enum, v)
     end
-    if kind == "array-string" then
-        if type(v) ~= "table" then return false end
-        for _, item in ipairs(v) do
-            if type(item) ~= "string" then return false end
+    if kind == "array-enum" then
+        if type(v) ~= "table" or v == jsonic.null then return false end
+        for key, item in pairs(v) do
+            if type(key) ~= "number" or key < 1 or key ~= math.floor(key) then return false end
+            if type(item) ~= "string" or not enum_contains(enum, item) then return false end
         end
         return true
     end
@@ -265,7 +355,9 @@ local function validate_args(tool, args)
         return errors
     end
     local function enum_for(name)
-        return (name == "type" or name == "status") and (name == "type" and TYPE_ENUM or STATUS_ENUM) or nil
+        if name == "type" or name == "types" then return TYPE_ENUM end
+        if name == "status" then return STATUS_ENUM end
+        return nil
     end
     for name, kind in pairs(spec.required) do
         if args[name] == nil then
@@ -276,7 +368,8 @@ local function validate_args(tool, args)
     end
     for name, kind in pairs(spec.optional) do
         if args[name] ~= nil then
-            local path = kind == "enum" and "/optionalProperties/" .. name .. "/enum"
+            local path = (kind == "enum" or kind == "array-enum")
+                and "/optionalProperties/" .. name .. "/enum"
                 or "/optionalProperties/" .. name .. "/type"
             if not kind_ok(kind, args[name], enum_for(name)) then
                 errors[#errors + 1] = { instancePath = "/" .. name, schemaPath = path }
@@ -307,9 +400,10 @@ local function jtd_fail(tool, errors)
         or first.schemaPath:match("^/optionalProperties/(%w+)/enum$")
     if bad then
         local is_enum = first.schemaPath:find("/enum$") ~= nil
+        local legal = (bad == "type" or bad == "types") and TYPE_ENUM or STATUS_ENUM
         local what = is_enum
             and "ticket_" .. lower .. ": '" .. bad .. "' is not one of the legal values ("
-                .. table.concat(STATUS_ENUM, "|") .. ")"
+                .. table.concat(legal, "|") .. ")"
             or "ticket_" .. lower .. ": '" .. bad .. "' has the wrong type"
         return {
             code = "E_" .. lower:upper() .. "_BAD_" .. bad:upper(),
@@ -333,12 +427,38 @@ end
 local function corrected_call(tool, args)
     local spec = TOOL_PARAMS[tool]
     local corrected = {}
-    for name in pairs(spec.required) do
-        corrected[name] = (args and args[name] ~= nil) and args[name] or "<fill: " .. name .. ">"
+    local object_args = is_object(args) and args or {}
+    local function add_value(name, kind, required)
+        local value = object_args[name]
+        if value == nil then
+            if required then corrected[name] = "<fill: " .. name .. ">" end
+            return
+        end
+        if kind_ok(kind, value, (name == "type" or name == "types") and TYPE_ENUM
+            or (name == "status" and STATUS_ENUM or nil)) then
+            corrected[name] = value
+            return
+        end
+        if kind == "enum" then
+            if name == "type" then
+                corrected[name] = "unknown"
+            elseif name == "status" and required then
+                corrected[name] = "pending"
+            end
+        elseif kind == "array-enum" and type(value) == "table" then
+            local valid = {}
+            for _, item in ipairs(value) do
+                if type(item) == "string" and enum_contains(TYPE_ENUM, item) then
+                    valid[#valid + 1] = item
+                end
+            end
+            if #valid > 0 then corrected[name] = valid end
+        elseif required then
+            corrected[name] = "<fill: " .. name .. ">"
+        end
     end
-    for name in pairs(spec.optional) do
-        if args and args[name] ~= nil then corrected[name] = args[name] end
-    end
+    for name, kind in pairs(spec.required) do add_value(name, kind, true) end
+    for name, kind in pairs(spec.optional) do add_value(name, kind, false) end
     return corrected
 end
 
@@ -354,7 +474,7 @@ local tools = {
                 todo = { type = "string", description = "One-line todo summary" },
                 md_content = { type = "string", description = "Immutable spec body" },
                 session_id = { type = "string", description = "The caller's session id" },
-                type = { type = "string", description = "ticket type: unknown|task|bug|feature|chore|milestone" },
+                type = { type = "string", enum = TYPE_ENUM, default = "unknown", description = "ticket type: unknown|task|bug|feature|chore|milestone" },
             },
             required = { "todo", "session_id" },
             additionalProperties = false,
@@ -379,9 +499,9 @@ local tools = {
             type = "object",
             properties = {
                 session_id = { type = "string", description = "Owner session id" },
-                status = { type = "string", description = "pending|in_progress|completed|cancelled|superseded" },
-                type = { type = "string", description = "single type filter" },
-                types = { type = "array", items = { type = "string" }, description = "multi type filter" },
+                status = { type = "string", enum = STATUS_ENUM, description = "pending|in_progress|completed|cancelled|superseded" },
+                type = { type = "string", enum = TYPE_ENUM, description = "single type filter" },
+                types = { type = "array", items = { type = "string", enum = TYPE_ENUM }, description = "multi type filter" },
                 include_deleted = { type = "boolean", description = "include soft-deleted tickets (default: excluded)" },
                 all = { type = "boolean", description = "list every session's tickets" },
             },
@@ -390,12 +510,12 @@ local tools = {
     },
     {
         name = "ticket_comment",
-        description = "Append ONE comment to a ticket (append-only): a short go/no-go note — done / not done / blocked — 1000 chars max. Any session may append; session_id is the author, stamped. Returns the comment row.",
+        description = "Append ONE comment to a ticket (append-only): a short go/no-go note — done / not done / blocked — 1000 UTF-8 code points max. Any session may append; session_id is the author, stamped. Returns the comment row.",
         inputSchema = {
             type = "object",
             properties = {
                 id = { type = "integer", description = "Ticket number" },
-                content = { type = "string", description = "Note, 1000 chars max" },
+                content = { type = "string", description = "Note, 1000 UTF-8 code points max" },
                 session_id = { type = "string", description = "The caller's session id (author)" },
             },
             required = { "id", "content", "session_id" },
@@ -410,7 +530,7 @@ local tools = {
             properties = {
                 id = { type = "integer", description = "Ticket number" },
                 session_id = { type = "string", description = "Owner session id" },
-                status = { type = "string", description = "pending|in_progress|completed|cancelled|superseded" },
+                status = { type = "string", enum = STATUS_ENUM, description = "pending|in_progress|completed|cancelled|superseded" },
             },
             required = { "id", "session_id", "status" },
             additionalProperties = false,
@@ -419,12 +539,12 @@ local tools = {
     {
         name = "ticket_rules",
         description = "The delegatee banner: who you are (DELEGATEE), the immutability law, your only writes, and the standing subagent rules.",
-        inputSchema = { type = "object", properties = {}, additionalProperties = false },
+        inputSchema = { type = "object", properties = EMPTY_OBJECT, additionalProperties = false },
     },
     {
         name = "ticket_help",
         description = "The whole ticket contract in one call: tools, required params, session-id doctrine, statuses, delegation, and the error envelope.",
-        inputSchema = { type = "object", properties = {}, additionalProperties = false },
+        inputSchema = { type = "object", properties = EMPTY_OBJECT, additionalProperties = false },
     },
     {
         name = "ticket_session_id",
@@ -522,7 +642,7 @@ local HELP_TEXT = table.concat({
     "  agent must know which session it is querying.",
     "- ticket_comment id=N content=\"...\" session_id=<your session id> -> the ONLY",
     "  write after creation: a SHORT go/no-go note — done / not done / blocked —",
-    "  1000 chars max. Any session may append (the author is your session, stamped).",
+    "  1000 UTF-8 code points max. Any session may append (the author is your session, stamped).",
     "- ticket_status id=N session_id=<OWNER session id> status=<pending|",
     "  in_progress|completed|cancelled|superseded> -> the ONLY mutation.",
     "  Owner-gated. Setting superseded marks the old ticket soft-deleted (hidden",
@@ -537,7 +657,8 @@ local HELP_TEXT = table.concat({
     "the delegatee must use. Access is by ticket number everywhere else.",
     "",
     "Errors: every failure returns {code, message, corrected_call}. corrected_call",
-    "is the COMPLETE call — your received values kept, the missing ones filled (the",
+    "is the COMPLETE call — valid received values are kept, invalid values are",
+    "replaced with valid defaults or omitted, and missing values are filled (the",
     "REAL owner session id wherever the ticket is known). Re-emit it verbatim (fill",
     "any \"<fill: …>\" placeholder) and the call succeeds.",
     "",
@@ -550,7 +671,13 @@ local HELP_TEXT = table.concat({
 -- ─── Tool call dispatch (validation first, reference shape) ─────────────
 
 local function handle_tool_call(name, args)
-    trace.info("TOOL", "Calling tool: %s", name)
+    trace.info("TOOL", "Calling tool: %s", tostring(name))
+    if type(name) ~= "string" or not TOOL_PARAMS[name] then
+        return {
+            content = {{ type = "text", text = "Unknown tool: " .. tostring(name) }},
+            isError = true,
+        }
+    end
 
     -- JTD-style schema validation before touching the store.
     local errors = validate_args(name, args)
@@ -625,14 +752,20 @@ local function handle_tool_call(name, args)
 end
 
 -- MCP JSON-RPC dispatch
-local function handle_mcp_request(msg)
+local function dispatch_mcp_request(msg)
     local method = msg.method
-    local params = msg.params or {}
+    local params = msg.params == nil and {} or msg.params
     local id = msg.id
 
-    trace.debug("MCP", "Request: method=%s id=%s", method or "nil", tostring(id))
+    trace.debug("MCP", "Request: method=%s id=%s", method, tostring(id))
 
     if method == "initialize" then
+        if not is_object(params) then
+            return jsonrpc_error(id, -32602, "Invalid params: initialize params must be an object")
+        end
+        if params.protocolVersion ~= nil and type(params.protocolVersion) ~= "string" then
+            return jsonrpc_error(id, -32602, "Invalid params: protocolVersion must be a string")
+        end
         local negotiated = MCP_VERSION
         for _, v in ipairs(SUPPORTED_PROTOCOL_VERSIONS) do
             if params.protocolVersion == v then
@@ -648,21 +781,58 @@ local function handle_mcp_request(msg)
     elseif method == "notifications/initialized" then
         return nil
     elseif method == "tools/list" then
+        if not is_object(params) then
+            return jsonrpc_error(id, -32602, "Invalid params: tools/list params must be an object")
+        end
         return jsonrpc_response(id, { tools = tools })
     elseif method == "tools/call" then
-        local result = handle_tool_call(params.name, params.arguments or {})
+        if not is_object(params) then
+            return jsonrpc_error(id, -32602, "Invalid params: tools/call params must be an object")
+        end
+        if type(params.name) ~= "string" or params.name == "" then
+            return jsonrpc_error(id, -32602, "Invalid params: tools/call requires a tool name")
+        end
+        local arguments = params.arguments
+        if arguments == nil then arguments = {} end
+        if not is_object(arguments) then
+            return jsonrpc_error(id, -32602, "Invalid params: tools/call arguments must be an object")
+        end
+        local ok, result = pcall(handle_tool_call, params.name, arguments)
+        if not ok then
+            trace.error("MCP", "Tool call failed: %s", tostring(result))
+            return jsonrpc_error(id, -32603, "Internal error")
+        end
         return jsonrpc_response(id, result)
     elseif method == "ping" then
+        if not is_object(params) then
+            return jsonrpc_error(id, -32602, "Invalid params: ping params must be an object")
+        end
         return jsonrpc_response(id, EMPTY_OBJECT)
     else
-        return jsonrpc_error(id, -32601, "Method not found: " .. (method or "nil"))
+        return jsonrpc_error(id, -32601, "Method not found: " .. method)
     end
+end
+
+local function handle_mcp_request(msg)
+    local code, message = validate_envelope(msg)
+    if code then
+        return jsonrpc_error(error_id(msg), code, message)
+    end
+    if msg.method == nil then
+        trace.debug("MCP", "Ignoring client response message")
+        return nil
+    end
+    local response = dispatch_mcp_request(msg)
+    if msg.id == nil then
+        return nil
+    end
+    return response
 end
 
 local sessions = {}
 local mcp_sessions = {}
 
-local function write_sse_head(client, connection, extra_headers)
+local function write_sse_head(client, connection, cors, extra_headers)
     local header_str = "HTTP/1.1 200 OK\r\n"
         .. "Content-Type: text/event-stream\r\n"
         .. "Cache-Control: no-cache\r\n"
@@ -674,15 +844,15 @@ local function write_sse_head(client, connection, extra_headers)
     for k, v in pairs(extra_headers or {}) do
         header_str = header_str .. k .. ": " .. v .. "\r\n"
     end
-    for k, v in pairs(http.cors_headers(CORS)) do
+    for k, v in pairs(http.cors_headers(cors)) do
         header_str = header_str .. k .. ": " .. v .. "\r\n"
     end
     header_str = header_str .. "\r\n"
     socket.write(client, header_str)
 end
 
-local function handle_sse_request(client)
-    write_sse_head(client, "keep-alive")
+local function handle_sse_request(client, cors)
+    write_sse_head(client, "keep-alive", cors)
     local session_id = random_id()
     local endpoint = "/message?session=" .. session_id
     socket.write(client, sse_event("endpoint", endpoint))
@@ -691,26 +861,31 @@ local function handle_sse_request(client)
 end
 
 local function handle_message_request(client, request)
+    local cors = cors_for_request(request)
     local session_id = request.query_params.session
     if not session_id then
-        socket.write(client, http.response(400, {}, jsonrpc_error(nil, -32600, "session parameter required"), CORS, false))
+        socket.write(client, http.response(400, {}, jsonrpc_error(nil, -32600, "session parameter required"), cors, false))
         return "close"
     end
     local session = sessions[session_id]
     if not session then
-        socket.write(client, http.response(404, {}, jsonic.encode({error = "Session not found"}), CORS, false))
+        socket.write(client, http.response(404, {}, jsonic.encode({error = "Session not found"}), cors, false))
         return "close"
     end
     if not request.body or request.body == "" then
-        socket.write(client, http.response(400, {}, jsonic.encode({error = "Empty body"}), CORS, false))
+        socket.write(client, http.response(400, {}, jsonrpc_error(nil, -32600, "Invalid Request: empty body"), cors, false))
         return "close"
     end
     local ok, msg = pcall(jsonic.decode, request.body)
-    if not ok or type(msg) ~= "table" or msg == jsonic.null then
-        socket.write(client, http.response(400, {}, jsonic.encode({error = "Invalid JSON"}), CORS, false))
+    if not ok then
+        socket.write(client, http.response(400, {}, jsonrpc_error(nil, -32700, "Parse error"), cors, false))
         return "close"
     end
-    socket.write(client, http.response(202, {}, "", CORS, false))
+    if type(msg) ~= "table" or msg == jsonic.null then
+        socket.write(client, http.response(400, {}, jsonrpc_error(nil, -32600, "Invalid Request"), cors, false))
+        return "close"
+    end
+    socket.write(client, http.response(202, {}, "", cors, false))
     local response = handle_mcp_request(msg)
     if response and session.client then
         local err = socket.write(session.client, sse_event("message", response))
@@ -723,19 +898,21 @@ local function handle_message_request(client, request)
 end
 
 local function handle_mcp_post(client, request)
+    local cors = cors_for_request(request)
     local persistent = request.persistent_connection
         and (request.headers["connection"] or ""):lower() ~= "close"
 
     local function respond_json(status, body, extra_headers)
-        local headers = { ["Access-Control-Expose-Headers"] = "Mcp-Session-Id" }
+        local headers = {}
+        if cors then headers["Access-Control-Expose-Headers"] = "Mcp-Session-Id" end
         for k, v in pairs(extra_headers or {}) do
             headers[k] = v
         end
-        socket.write(client, http.response(status, headers, body, CORS, persistent))
+        socket.write(client, http.response(status, headers, body, cors, persistent))
     end
 
     local function respond_sse(responses, extra_headers)
-        write_sse_head(client, "close", extra_headers)
+        write_sse_head(client, "close", cors, extra_headers)
         for _, r in ipairs(responses) do
             socket.write(client, sse_event("message", r))
         end
@@ -747,23 +924,32 @@ local function handle_mcp_post(client, request)
     end
 
     local ok, msg = pcall(jsonic.decode, request.body)
-    if not ok or type(msg) ~= "table" or msg == jsonic.null then
+    if not ok then
         respond_json(400, jsonrpc_error(nil, -32700, "Parse error"))
+        return "close"
+    end
+    if type(msg) ~= "table" or msg == jsonic.null then
+        respond_json(400, jsonrpc_error(nil, -32600, "Invalid Request"))
         return "close"
     end
 
     local messages = {}
-    local is_batch = msg[1] ~= nil
+    local is_batch = request.body:match("^%s*%[") ~= nil
     if is_batch then
         for _, m in ipairs(msg) do messages[#messages + 1] = m end
+        if #messages == 0 then
+            respond_json(200, "[" .. jsonrpc_error(nil, -32600, "Invalid Request") .. "]")
+            return "close"
+        end
     else
         messages[1] = msg
     end
 
     local has_initialize = false
     for _, m in ipairs(messages) do
-        if type(m) == "table" and m.method == "initialize" then
-            has_initialize = true
+        if type(m) == "table" and m.method == "initialize" and m.id ~= nil then
+            local code = validate_envelope(m)
+            if not code then has_initialize = true end
         end
     end
 
@@ -781,14 +967,8 @@ local function handle_mcp_post(client, request)
 
     local responses = {}
     for _, m in ipairs(messages) do
-        if type(m) ~= "table" or m == jsonic.null then
-            responses[#responses + 1] = jsonrpc_error(nil, -32600, "Invalid Request")
-        elseif m.method == nil and (m.result ~= nil or m.error ~= nil) then
-            trace.debug("MCP", "Ignoring client response message")
-        else
-            local response = handle_mcp_request(m)
-            if response then responses[#responses + 1] = response end
-        end
+        local response = handle_mcp_request(m)
+        if response then responses[#responses + 1] = response end
     end
 
     local extra_headers = {}
@@ -818,21 +998,27 @@ local function handle_mcp_post(client, request)
 end
 
 local function handle_mcp_delete(client, request)
+    local cors = cors_for_request(request)
     local session_id = request.headers["mcp-session-id"]
     if session_id and mcp_sessions[session_id] then
         mcp_sessions[session_id] = nil
-        socket.write(client, http.response(200, {}, "", CORS, false))
+        socket.write(client, http.response(200, {}, "", cors, false))
     else
-        socket.write(client, http.response(404, {}, "", CORS, false))
+        socket.write(client, http.response(404, {}, "", cors, false))
     end
     return "close"
 end
 
 local function route_request(client, request)
     trace.debug("HTTP", "%s %s", request.method, request.path)
+    local cors = cors_for_request(request)
 
     if request.method == "OPTIONS" then
-        socket.write(client, http.preflight_response(CORS, false))
+        if request.headers.origin and not cors then
+            socket.write(client, http.response(403, {}, "", nil, false))
+        else
+            socket.write(client, http.preflight_response(cors, false))
+        end
         return "close"
     end
 
@@ -840,11 +1026,11 @@ local function route_request(client, request)
     local ui_session_id = request.path:match("^/ui/([^/]+)/?$")
     if (request.path == "/ui" or request.path == "/ui/" or ui_session_id) and request.method == "GET" then
         if ui_session_id and not ui_session_id:match("^[%w_.%-]+$") then
-            socket.write(client, http.response(400, { ["Content-Type"] = "text/plain" }, "invalid session id", CORS, false))
+            socket.write(client, http.response(400, { ["Content-Type"] = "text/plain" }, "invalid session id", cors, false))
             return "close"
         end
         local page = ui.render(ui_session_id)
-        socket.write(client, http.response(200, { ["Content-Type"] = "text/html; charset=utf-8" }, page, CORS, false))
+        socket.write(client, http.response(200, { ["Content-Type"] = "text/html; charset=utf-8" }, page, cors, false))
         return "close"
     end
 
@@ -860,20 +1046,20 @@ local function route_request(client, request)
     if asset_path and request.method == "GET" then
         local asset = io.open(asset_path, "rb")
         if not asset then
-            socket.write(client, http.response(404, { ["Content-Type"] = "text/plain; charset=utf-8" }, "UI asset not found", CORS, false))
+            socket.write(client, http.response(404, { ["Content-Type"] = "text/plain; charset=utf-8" }, "UI asset not found", cors, false))
         else
             local body = asset:read("*a")
             asset:close()
             socket.write(client, http.response(200, {
                 ["Content-Type"] = "text/javascript; charset=utf-8",
                 ["Cache-Control"] = "no-cache",
-            }, body, CORS, false))
+            }, body, cors, false))
         end
         return "close"
     end
 
     if request.path == "/api/stats" and request.method == "GET" then
-        socket.write(client, http.json_response(200, store.stats(store), CORS, false))
+        socket.write(client, http.json_response(200, store.stats(store), cors, false))
         return "close"
     end
 
@@ -881,9 +1067,9 @@ local function route_request(client, request)
     if comment_ticket_id and request.method == "GET" then
         local id = tonumber(comment_ticket_id)
         if not store.get(store, id) then
-            socket.write(client, http.json_response(404, { error = { code = "E_NO_TICKET", message = "no ticket with number " .. id } }, CORS, false))
+            socket.write(client, http.json_response(404, { error = { code = "E_NO_TICKET", message = "no ticket with number " .. id } }, cors, false))
         else
-            socket.write(client, http.json_response(200, store.comments(store, id), CORS, false))
+            socket.write(client, http.json_response(200, store.comments(store, id), cors, false))
         end
         return "close"
     end
@@ -912,26 +1098,26 @@ local function route_request(client, request)
             if q.display_order == "true" then args.display_order = true end
             local rows, err = store.list(store, args)
             if rows == nil then
-                socket.write(client, http.json_response(400, { error = err }, CORS, false))
+                socket.write(client, http.json_response(400, { error = err }, cors, false))
             else
-                socket.write(client, http.json_response(200, rows, CORS, false))
+                socket.write(client, http.json_response(200, rows, cors, false))
             end
             return "close"
         elseif request.method == "POST" then
             if not request.body or request.body == "" then
-                socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "empty body" } }, CORS, false))
+                socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "empty body" } }, cors, false))
                 return "close"
             end
             local ok, msg = pcall(jsonic.decode, request.body)
             if not ok or type(msg) ~= "table" then
-                socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "invalid JSON" } }, CORS, false))
+                socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "invalid JSON" } }, cors, false))
                 return "close"
             end
             local t, err = store.add(store, msg)
             if not t then
-                socket.write(client, http.json_response(400, { error = err }, CORS, false))
+                socket.write(client, http.json_response(400, { error = err }, cors, false))
             else
-                socket.write(client, http.json_response(200, t, CORS, false))
+                socket.write(client, http.json_response(200, t, cors, false))
             end
             return "close"
         end
@@ -939,26 +1125,26 @@ local function route_request(client, request)
 
     if request.path == "/api/tickets/order" and request.method == "POST" then
         if not request.body or request.body == "" then
-            socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "empty body" } }, CORS, false))
+            socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "empty body" } }, cors, false))
             return "close"
         end
         local ok, args = pcall(jsonic.decode, request.body)
         if not ok or type(args) ~= "table" then
-            socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "invalid JSON" } }, CORS, false))
+            socket.write(client, http.json_response(400, { error = { code = "E_BAD_JSON", message = "invalid JSON" } }, cors, false))
             return "close"
         end
         local moved, err = store.move_ui(store, args)
         if not moved then
             local status = err.code == "E_ORDER_STALE" and 409 or 400
-            socket.write(client, http.json_response(status, { error = err }, CORS, false))
+            socket.write(client, http.json_response(status, { error = err }, cors, false))
         else
-            socket.write(client, http.json_response(200, { ok = true }, CORS, false))
+            socket.write(client, http.json_response(200, { ok = true }, cors, false))
         end
         return "close"
     end
 
     if request.path == "/sse" and request.method == "GET" then
-        handle_sse_request(client)
+        handle_sse_request(client, cors)
         return "hold"
     end
 
@@ -968,7 +1154,7 @@ local function route_request(client, request)
         elseif request.method == "DELETE" then
             return handle_mcp_delete(client, request)
         elseif request.method == "GET" then
-            socket.write(client, http.response(405, { ["Allow"] = "POST, DELETE" }, "", CORS, false))
+            socket.write(client, http.response(405, { ["Allow"] = "POST, DELETE" }, "", cors, false))
             return "close"
         end
     end
@@ -993,7 +1179,7 @@ local function route_request(client, request)
         for _, tool in ipairs(tools) do
             info.tools[#info.tools + 1] = tool.name
         end
-        socket.write(client, http.json_response(200, info, CORS, false))
+        socket.write(client, http.json_response(200, info, cors, false))
         return "close"
     end
 
@@ -1034,7 +1220,11 @@ end
 math.randomseed(os.time())
 
 lunet.spawn(function()
-    store = store_mod.open(db_path)
+    local opened, open_err = store_mod.open(db_path)
+    if not opened then
+        error("codex-ticketing: " .. store_mod.error_text(open_err))
+    end
+    store = opened
     trace.info("STORE", "open %s", db_path)
     print("Store: " .. db_path)
 

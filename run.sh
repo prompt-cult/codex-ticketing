@@ -1,21 +1,38 @@
 #!/usr/bin/env sh
 set -eu
 
-CALLER_DIR="$PWD"
+CALLER_DIR=$PWD
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
-cd "$(dirname "$0")"
-
-if [ -f ".env" ]; then
-	set -a
-	# shellcheck source=/dev/null
-	. ./.env
-	set +a
+# Resolve caller-relative database paths before changing to the release root.
+# main.lua creates the parent directory, but doing it here lets pwd -P remove
+# relative components and symlinks without changing what path the caller meant.
+if [ -n "${TICKETS_DB:-}" ] && [ "$TICKETS_DB" != ":memory:" ]; then
+	canonicalize_db=0
+	case $TICKETS_DB in
+		/*) ;;
+		*)
+			TICKETS_DB=$CALLER_DIR/$TICKETS_DB
+			canonicalize_db=1
+			;;
+	esac
+	if [ "$canonicalize_db" -eq 1 ]; then
+		db_parent=$(dirname -- "$TICKETS_DB")
+		db_name=$(basename -- "$TICKETS_DB")
+		mkdir -p -- "$db_parent"
+		db_parent=$(CDPATH='' cd -- "$db_parent" && pwd -P)
+		TICKETS_DB=$db_parent/$db_name
+	fi
+	export TICKETS_DB
 fi
 
 PORT=${PORT:-8099}
 HOST=${HOST:-127.0.0.1}
 MCP_TRACE=${MCP_TRACE:-off}
 LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
+export LUNET_VERSION
+
+cd "$SCRIPT_DIR"
 
 # DB location is resolved by app/main.lua:
 #   TICKETS_DB env   -> exact path as given (wins over everything)
@@ -24,9 +41,13 @@ LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
 # For --repo-local the invoking caller's repo root is discovered here, before
 # the cd above; with TICKETS_DB already set the env path wins and the flag is
 # a no-op. main.lua also ensures the parent directory exists.
-if [ -n "${TICKETS_DB:-}" ]; then
-	export TICKETS_DB
-elif [ "$1" = "--repo-local" ] || printf '%s\n' "$@" | grep -q -x -- --repo-local; then
+repo_local=0
+for arg in "$@"; do
+	if [ "$arg" = "--repo-local" ]; then
+		repo_local=1
+	fi
+done
+if [ -z "${TICKETS_DB:-}" ] && [ "$repo_local" -eq 1 ]; then
 	REPO_ROOT=$(cd "$CALLER_DIR" && git rev-parse --show-toplevel 2>/dev/null || echo "$CALLER_DIR")
 	export TICKETS_DB="$REPO_ROOT/.ticketing/tickets.db"
 fi
@@ -46,8 +67,8 @@ if [ ! -f "$LUNET_BIN" ] && [ -f "./bin/lunet" ]; then
 fi
 
 if [ ! -f "$LUNET_BIN" ]; then
-	echo "Lunet binary not found at $LUNET_BIN. Running make build..."
-	make build
+	echo "Lunet binary not found at $LUNET_BIN. Running just build..."
+	just build
 fi
 
 if [ -f "$LUNET_BIN" ]; then

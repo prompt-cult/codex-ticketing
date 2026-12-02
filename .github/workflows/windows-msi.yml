@@ -1,6 +1,6 @@
-# Windows MSI: on a vX.Y.Z tag (or workflow_dispatch), build the Windows
-# release bundle, wrap it in an MSI with WiX v4, verify install/uninstall on
-# the runner, and attach the packages to the matching GitHub release.
+# Windows MSI: consume the verified Windows portable bundle, build an MSI with
+# WiX, perform a real install/PATH/command/uninstall test, and upload the tested
+# artifacts. The release workflow publishes only after this job succeeds.
 name: Windows MSI
 
 on:
@@ -9,71 +9,92 @@ on:
       tag:
         required: true
         type: string
+      bundle_artifact:
+        required: false
+        type: string
+        default: ''
+      attach_to_release:
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
         description: 'Existing release tag to build and attach to (for example, v0.4.1)'
         required: true
         type: string
+      attach_to_release:
+        description: 'Attach the tested artifacts to the existing release'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
 jobs:
   build-msi:
-    name: Build Windows x86_64 MSI
+    name: Build and test Windows x86_64 MSI
     runs-on: windows-2025
     timeout-minutes: 45
-
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - name: Checkout release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ inputs.tag }}
           fetch-depth: 0
 
-      - name: Build Windows release bundle
-        shell: bash
-        run: ./scripts/build_release.sh windows-amd64
+      - name: Download verified bundle artifact
+        if: inputs.bundle_artifact != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ inputs.bundle_artifact }}
+          path: .tmp/dist
+
+      - name: Download published portable bundle
+        if: inputs.bundle_artifact == ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY `
+            --pattern codex-ticketing-windows-amd64.zip `
+            --pattern codex-ticketing-windows-amd64.sha256 `
+            --dir .tmp/dist
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the published Windows bundle." }
 
       - name: Install WiX Toolset
         shell: pwsh
         run: dotnet tool install --global wix --version 7.0.1
 
-      - name: Build MSI
-        shell: pwsh
-        run: .\scripts\build-msi.ps1 -PayloadZip .\.tmp\dist\codex-ticketing-windows-amd64.zip -OutputDirectory release-dist
-
-      - name: Verify MSI payload and stage artifacts
+      - name: Build and installation-test MSI
         shell: pwsh
         run: |
-          $msi = Get-ChildItem release-dist\*.msi | Select-Object -First 1
-          if ($null -eq $msi) { throw 'The MSI build produced no installer.' }
-          $hash = (Get-FileHash -Algorithm SHA256 $msi.FullName).Hash.ToLower()
-          "$hash  $(Split-Path -Leaf $msi.FullName)" | Set-Content -NoNewline "$($msi.FullName).sha256"
-          Copy-Item .\.tmp\dist\codex-ticketing-windows-amd64.zip codex-ticketing-windows-amd64-portable.zip
-          Expand-Archive -Path codex-ticketing-windows-amd64-portable.zip -DestinationPath portable-check
-          if (-not (Test-Path portable-check/run.sh)) { throw 'Portable ZIP does not contain the release bundle.' }
+          .\scripts\build-msi.ps1 `
+            -PayloadZip .\.tmp\dist\codex-ticketing-windows-amd64.zip `
+            -OutputDirectory release-dist `
+            -ReleaseTag $env:RELEASE_TAG `
+            -InstallationTest
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: codex-ticketing-windows-x86_64-${{ inputs.tag }}
-          path: |
-            release-dist/*.msi
-            release-dist/*.sha256
-            codex-ticketing-windows-amd64-portable.zip
-            codex-ticketing-windows-amd64-portable.zip.sha256
+          path: release-dist/*
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Attach Windows packages to existing GitHub release
-        if: startsWith(inputs.tag, 'v')
+      - name: Attach tested Windows packages to existing release
+        if: inputs.attach_to_release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --clobber (Get-ChildItem release-dist\* | ForEach-Object FullName)
-          } else {
-            Write-Host 'No existing release matched the selected ref; the MSI is available as this workflow artifact.'
-          }
+          if ($LASTEXITCODE -ne 0) { throw "No existing release matched $env:RELEASE_TAG." }
+          $assets = @(Get-ChildItem -Path release-dist -File | Where-Object { $_.Extension -in '.msi', '.zip', '.sha256' } | ForEach-Object { $_.FullName })
+          if ($assets.Count -eq 0) { throw "No Windows release artifacts were produced." }
+          & gh release upload $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --clobber @assets
+          if ($LASTEXITCODE -ne 0) { throw "Failed to attach Windows release artifacts." }
