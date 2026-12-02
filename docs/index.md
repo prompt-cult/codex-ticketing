@@ -45,9 +45,58 @@ endpoint to answer. `restart` stops the PID recorded by the selected database
 path before starting the replacement. `status` is read-only and returns a
 non-zero exit status when the service is down.
 
-The shim is intentionally not a system-wide launchd installer. If the daemon
-must start at login, call the same `start --repo-local` command from a
-user-owned launchd plist and keep the repository and database paths absolute.
+## Personal global installation
+
+For the personal-service setup (one shared database for every project and
+agent on this host), install a versioned release away from any development
+checkout:
+
+```sh
+./scripts/install_global.sh     # -> ~/.local/share/codex-ticketing/<version>/
+                                # + ~/.local/bin/codex-ticketing-serve
+                                # + ~/.local/bin/codex-ticketing-launchagent
+```
+
+The installed release keeps the defaults: database
+`~/.codex/ticketing/tickets.db` with PID and log beside it, MCP endpoint
+`http://127.0.0.1:8099/mcp`. Do not select a repository database simply
+because the current working directory is a repository: `TICKETS_DB` is only
+for an explicitly wanted separate database, and `--repo-local` is reserved
+for development and isolated testing.
+
+## LaunchAgent (macOS)
+
+`codex-ticketing-launchagent` (or `scripts/launchagent.sh` from a checkout)
+manages the per-user LaunchAgent `org.prompt-cult.codex-ticketing`, which
+keeps the service available across sessions and logins:
+
+```sh
+codex-ticketing-launchagent install     # write the plist + launchctl bootstrap
+codex-ticketing-launchagent status      # launchd state, HTTP health, address-in-use check
+codex-ticketing-launchagent upgrade     # re-point at the newest installed release
+codex-ticketing-launchagent uninstall   # bootout + remove the plist (DB/log kept)
+codex-ticketing-launchagent render      # print the plist XML without touching launchd
+```
+
+The plist sets `PORT` (default 8099) and `HOME` explicitly (launchd does not
+expand `~`), logs to `~/.codex/ticketing/launchd.log`, and uses
+`RunAtLoad` + `KeepAlive` so launchd restarts the service if it exits.
+
+**Coordination rules.** The agent and the PID wrapper must never run the same
+database at once:
+
+- `install`/`upgrade` refuse while a live `server.pid` exists — run
+  `codex-ticketing-serve stop` first.
+- `install`/`upgrade` refuse when the port answers for a process this tooling
+  does not own; identify it with
+  `lsof -nP -iTCP:8099 -sTCP:LISTEN` (override with `--force`).
+- Conversely, `serve.sh start` refuses to spawn when the port is already
+  answered but no live pid file exists (typical launchd ownership).
+
+`status` surfaces `address in use` errors recorded in `launchd.log` together
+with the recovery commands; after installing a new release, run `upgrade` so
+launchd's `ProgramArguments` point at the new `run.sh`.
+
 
 ## Browser todo list
 

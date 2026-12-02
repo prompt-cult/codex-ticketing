@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env sh
 # serve.sh — lifecycle wrapper for the codex-ticketing MCP server.
 #
 # Manages the shared ticketing server through a pid file written next to
@@ -55,7 +55,7 @@ if abs_dir=$(CDPATH='' cd -- "$db_dir" 2>/dev/null && pwd); then
 	db_dir=$abs_dir
 fi
 pid_file=$db_dir/server.pid
-port=${PORT:-8080}
+port=${PORT:-8099}
 
 alive() {
 	pid=$1
@@ -102,6 +102,16 @@ do_start() {
 	fi
 	mkdir -p "$db_dir"
 	rm -f -- "$pid_file"
+	# Refuse to spawn a second server when something we do not own is already
+	# answering on the port (e.g. a launchd-managed instance or a manual
+	# start): the pid file would misreport ownership and two servers would
+	# fight over the database and the port.
+	if curl -sf --max-time 2 "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+		printf 'port %s is already answered by another instance (no live pid file: %s); not starting a duplicate\n' \
+			"$port" "$pid_file" >&2
+		printf 'check: lsof -nP -iTCP:%s -sTCP:LISTEN ; or use the launchd agent: codex-ticketing-launchagent status\n' "$port" >&2
+		return 1
+	fi
 	if [ "$repo_local" -eq 1 ]; then
 		set -- --repo-local
 	else

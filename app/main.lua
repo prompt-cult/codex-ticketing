@@ -8,7 +8,7 @@
 -- to opencode-ticketing v2.2.5.
 --
 -- Environment:
---   PORT               - Server port (default 8080)
+--   PORT               - Server port (default 8099)
 --   HOST               - Bind host (default 127.0.0.1)
 --   TICKETS_DB        - SQLite path override (highest priority, beats --repo-local)
 --   MCP_TRACE         - off|error|warn|info|debug|trace
@@ -62,7 +62,7 @@ local MCP_VERSION = "2024-11-05"
 local STREAMABLE_HTTP_VERSION = "2025-03-26"
 local SUPPORTED_PROTOCOL_VERSIONS = { STREAMABLE_HTTP_VERSION, MCP_VERSION }
 local SERVER_NAME = "codex-ticketing"
-local SERVER_VERSION = "0.3.1"
+local SERVER_VERSION = "0.4.0"
 
 local EMPTY_OBJECT = setmetatable({}, { __jsontype = "object" })
 
@@ -1038,7 +1038,7 @@ lunet.spawn(function()
     trace.info("STORE", "open %s", db_path)
     print("Store: " .. db_path)
 
-    local port = tonumber(getenv("PORT")) or 8080
+    local port = tonumber(getenv("PORT")) or 8099
     local host = getenv("HOST") or "127.0.0.1"
     local listener, err = socket.listen("tcp", host, port)
     if not listener then
