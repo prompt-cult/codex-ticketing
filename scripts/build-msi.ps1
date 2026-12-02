@@ -108,9 +108,15 @@ try {
         [void]$components.AppendLine('    </DirectoryRef>')
     }
     [void]$components.AppendLine('  </Fragment>')
+    $componentsBody = @(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">'
+        $components.ToString()
+        '</Wix>'
+    ) -join "`r`n"
 
     $wxsPath = Join-Path $stageRoot "components.wxs"
-    Set-Content -Path $wxsPath -Value $components.ToString() -Encoding UTF8
+    Set-Content -Path $wxsPath -Value $componentsBody -Encoding UTF8
 
     $msi = Join-Path $output "codex-ticketing-$version-windows-x86_64.msi"
     & wix build `
