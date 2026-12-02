@@ -65,9 +65,9 @@ jobs:
             --dir .tmp/dist
           if ($LASTEXITCODE -ne 0) { throw "Could not download the published Windows bundle." }
 
-      - name: Install WiX Toolset
+      - name: Install WiX Toolset v4
         shell: pwsh
-        run: dotnet tool install --global wix --version 7.0.1
+        run: dotnet tool install --global wix --version 4.0.6
 
       - name: Build and installation-test MSI
         shell: pwsh
