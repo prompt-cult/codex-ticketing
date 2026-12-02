@@ -4,10 +4,9 @@
 #                      [-OutputDirectory dist] [-ReleaseTag vX.Y.Z]
 #                      [-InstallationTest]
 #
-# The MSI installs the release bundle tree into ProgramFiles64Folder\codex-ticketing,
-# adds that directory to the machine PATH, and exposes codex-ticketing.cmd.
-# WiX Toolset v4+ (dotnet tool) is required. -InstallationTest performs a real
-# msiexec install, command/PATH checks, and uninstall on the current machine.
+# The MSI installs the release bundle tree into ProgramFiles64Folder\codex-ticketing
+# and exposes codex-ticketing.cmd there. WiX Toolset v4+ (dotnet tool) is required.
+# -InstallationTest performs a real msiexec install, command check, and uninstall.
 [CmdletBinding()]
 param(
     [string]$PayloadZip,
@@ -159,11 +158,7 @@ try {
             if ($LASTEXITCODE -ne 0 -or $commandText -notmatch "codex-ticketing v$([regex]::Escape($version))") {
                 throw "Installed codex-ticketing command failed its version check"
             }
-            $machinePath = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
-            if (($machinePath -split ';') -notcontains $installRoot) {
-                throw "MSI did not add $installRoot to the machine PATH"
-            }
-            Write-Host "MSI install, command, and PATH checks passed."
+            Write-Host "MSI install and command checks passed."
         } finally {
             if ($attempted) {
                 $uninstallArguments = @('/x', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$uninstallLog`"")
@@ -172,10 +167,6 @@ try {
                     throw "MSI uninstall failed with exit code $($uninstallProcess.ExitCode); see $uninstallLog"
                 }
                 if (Test-Path $installRoot) { throw "MSI uninstall left $installRoot behind" }
-                $machinePath = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').Path
-                if (($machinePath -split ';') -contains $installRoot) {
-                    throw "MSI uninstall left its PATH entry behind"
-                }
                 Write-Host "MSI uninstall and cleanup checks passed."
             }
         }

@@ -1,5 +1,5 @@
 # Windows MSI: consume the verified Windows portable bundle, build an MSI with
-# WiX, perform a real install/PATH/command/uninstall test, and upload the tested
+# WiX, perform a real install/command/uninstall test, and upload the tested
 # artifacts. The release workflow publishes only after this job succeeds.
 name: Windows MSI
 
