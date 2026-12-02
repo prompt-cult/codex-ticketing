@@ -35,7 +35,7 @@ jobs:
       - name: Install just (pinned)
         run: |
           mkdir -p .bin
-          curl -fsSL --retry 3 https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C .bin
+          curl -fsSL --retry 3 https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz | tar -xz -C .bin
           echo "$PWD/.bin" >> "$GITHUB_PATH"
 
       - name: Lint GitHub Actions workflows
@@ -69,7 +69,7 @@ jobs:
       - name: Install just (pinned)
         run: |
           mkdir -p .bin
-          curl -fsSL --retry 3 https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C .bin
+          curl -fsSL --retry 3 https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz | tar -xz -C .bin
           echo "$PWD/.bin" >> "$GITHUB_PATH"
 
       - name: Set up Node.js
