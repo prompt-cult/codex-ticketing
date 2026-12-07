@@ -21,7 +21,7 @@ function M.current(): string
 	return read_version()
 end
 
--- Bump the patch component: 0.4.1 -> 0.4.2. Minor bumps remain a manual,
+-- Bump the patch component: 0.4.2 -> 0.4.3. Minor bumps remain a manual,
 -- deliberate act. Both shipped version sources move together.
 function M.bump_patch(): string
 	local old = read_version()

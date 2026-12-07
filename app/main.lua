@@ -11,7 +11,7 @@
 --   PORT               - Server port (default 8099)
 --   HOST               - Bind host (default 127.0.0.1)
 --   TICKETS_DB        - SQLite path override (highest priority, beats --repo-local)
---   LUNET_VERSION     - runtime loader version (default v0.19.0)
+--   LUNET_VERSION     - runtime loader version (default v0.21.6)
 --   CORS_ORIGINS      - comma-separated exact browser origins allowed by CORS
 --   MCP_TRACE         - off|error|warn|info|debug|trace
 --
@@ -26,11 +26,13 @@ io.stderr:setvbuf('no')
 -- sqlite3, jsonic, …). Works both when running via lunet-run from the repo
 -- root and when the app is embedded in a .run with the lunet/ tree beside it.
 local function prepend_module_path()
-    local version = os.getenv("LUNET_VERSION") or "v0.19.0"
+    local version = os.getenv("LUNET_VERSION") or "v0.21.6"
+    local is_windows = package.config:sub(1, 1) == "\\"
+    local native_suffix = is_windows and ".dll" or ".so"
     local entries = {
         { "path", ".lunet/" .. version .. "/?.lua" },
-        { "cpath", ".lunet/" .. version .. "/?.so" },
-        { "cpath", "./?.so" },
+        { "cpath", ".lunet/" .. version .. "/?" .. native_suffix },
+        { "cpath", "./?" .. native_suffix },
     }
     for _, e in ipairs(entries) do
         local field, patt = e[1], e[2]
@@ -66,7 +68,7 @@ local MCP_VERSION = "2024-11-05"
 local STREAMABLE_HTTP_VERSION = "2025-03-26"
 local SUPPORTED_PROTOCOL_VERSIONS = { STREAMABLE_HTTP_VERSION, MCP_VERSION }
 local SERVER_NAME = "codex-ticketing"
-local SERVER_VERSION = "0.4.2"
+local SERVER_VERSION = "0.4.3"
 
 local EMPTY_OBJECT = setmetatable({}, { __jsontype = "object" })
 

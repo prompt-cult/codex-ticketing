@@ -80,7 +80,7 @@ jobs:
     timeout-minutes: 45
     runs-on: ubuntu-24.04
     env:
-      LUNET_VERSION: v0.19.0
+      LUNET_VERSION: v0.21.6
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 

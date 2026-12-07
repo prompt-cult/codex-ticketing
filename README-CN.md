@@ -38,7 +38,8 @@ v2.2.5-46f95db，适配 Codex 基于 MCP 的插件模型。
 
 ## 依赖
 
-- macOS arm64（或匹配平台的 Lunet 运行时归档）。
+- macOS arm64、Linux amd64/arm64 或 Windows amd64（自动获取匹配平台的 Lunet
+  运行时归档）。
 - 需要 `lua` 或 `luajit`（用于 fetcher）。
 - 浏览器边界工具需要 Node.js 22 与 npm。
 - 现有 SQLite fixture 与 JSON 测试助手需要 Python 3。
@@ -83,6 +84,10 @@ LaunchAgent 前先停止 `serve.sh` 管理的实例。运维手册见
 brew install prompt-cult/tap/codex-ticketing
 codex-ticketing-serve status
 ```
+
+在 Windows 上，请参阅 [`windows/README.md`](windows/README.md) 中的原生
+生命周期脚本。它们无需 Unix shell 即可管理内置 Lunet 运行时、回环服务、
+PID 文件、日志和新的 SQLite 数据库。
 
 ### 票据数据库位置
 
@@ -151,7 +156,7 @@ MCP 不提供 harness 会话上下文。需要所有者的工具必须显式传 
 
 ## 上游
 
-Lunet 运行时固定（当前 `v0.19.0`），通过官方 release fetcher 获取
+Lunet 运行时固定（当前 `v0.21.6`），通过官方 release fetcher 获取
 （`scripts/lunet_fetch_release_v<version>.lua`，解压前校验 SHA-256）。
 `lua-lunet/lunet-mcp` 仅是传输层**参考**（其 Streamable HTTP 骨架
 启发了 `app/main.lua`）；我们运行的是上游 Lunet 运行时本身，
