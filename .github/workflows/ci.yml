@@ -81,6 +81,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Install Lunet runtime dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libluajit-5.1-2 luajit
+
       - name: Install vanilla UI check tools
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,11 +93,6 @@ jobs:
 
       - name: Validate browser UI boundary
         run: just ui-check
-
-      - name: Install Lunet runtime dependency
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libluajit-5.1-2 luajit
 
       - name: Fetch pinned upstream lunet runtime (digest-verified)
         env:
