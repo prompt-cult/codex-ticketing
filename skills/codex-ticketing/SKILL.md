@@ -76,6 +76,39 @@ is set. The shim uses `setsid` when available on macOS and always detaches
 stdin, so the daemon survives the shell that started it. See the repository's
 [`docs/src/index.md`](../../docs/src/index.md) for the operator-facing runbook.
 
+## Windows lifecycle
+
+Windows uses the native PowerShell lifecycle scripts in the release's
+`windows/` directory. PowerShell 5.1 or PowerShell 7 is sufficient; no Unix
+shell is required.
+
+```powershell
+.\windows\Start-CodexTicketing.ps1 -Wait
+.\windows\Status-CodexTicketing.ps1
+.\windows\Stop-CodexTicketing.ps1
+```
+
+The default endpoint is `http://127.0.0.1:8099/`, matching `mcp.json`. Use
+`-Port` and `-Database` when an isolated endpoint or SQLite file is required.
+The Windows wrapper records its PID under `%LOCALAPPDATA%\codex-ticketing` and
+refuses to treat a live PID as healthy unless that PID's configured endpoint
+answers. The portable release also contains `run.cmd` and
+`codex-ticketing.cmd` for one-shot launches; the PowerShell scripts are the
+managed-server entry point.
+
+## Codex plugin installation
+
+Install the checkout or extracted release as a local Codex marketplace, then
+install the plugin. The plugin registers the MCP endpoint from `mcp.json`:
+
+```powershell
+codex plugin marketplace add C:\path\to\codex-ticketing
+codex plugin add codex-ticketing@codex-ticketing
+```
+
+Start the server before using the ticket tools, and use the same `PORT` and
+database for the server, MCP client, and browser UI.
+
 ## Browser todo list
 
 The local browser UI is served by the same process. With the plugin's configured

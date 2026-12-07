@@ -23,3 +23,17 @@ Check or stop the managed process:
 The portable release includes `run.cmd` and `codex-ticketing.cmd` as well.
 Those launchers are useful for one-shot commands; the PowerShell scripts are
 the supported way to keep the GUI/MCP server running and stop it cleanly.
+
+## Codex plugin installation
+
+From an extracted release or checkout, register the directory as a local
+Codex marketplace and install the plugin:
+
+```powershell
+codex plugin marketplace add C:\path\to\codex-ticketing
+codex plugin add codex-ticketing@codex-ticketing
+```
+
+The plugin's `mcp.json` uses `http://127.0.0.1:8099/mcp`. Start the server
+before using the ticket tools and keep the server, MCP client, and browser UI
+on the same port and database.
