@@ -72,7 +72,7 @@ UninstPage instfiles
 Section "codex-ticketing" SEC_MAIN
   SetOutPath "`$INSTDIR"
   File /r "${stageForNsis}\*"
-  WriteUninstaller "`$INSTDIR\uninstall.exe"
+  WriteUninstaller "`$INSTDIR\codex-ticketing-uninstall.exe"
 SectionEnd
 
 Section "Uninstall"
@@ -97,7 +97,9 @@ if ($InstallationTest) {
         if (-not (Test-Path $command)) { throw "Installed NSIS payload is missing codex-ticketing.cmd" }
         $text = (& $command --version | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $text -notmatch "codex-ticketing v$([regex]::Escape($version))") { throw "Installed command failed version check" }
-        $uninstall = Start-Process -FilePath (Join-Path $testRoot "uninstall.exe") -ArgumentList '/S' -Wait -PassThru
+        $uninstallerPath = Join-Path $testRoot "codex-ticketing-uninstall.exe"
+        if (-not (Test-Path $uninstallerPath)) { throw "NSIS installer did not create $uninstallerPath" }
+        $uninstall = Start-Process -FilePath $uninstallerPath -ArgumentList '/S' -Wait -PassThru
         if ($uninstall.ExitCode -ne 0) { throw "NSIS uninstall failed with exit code $($uninstall.ExitCode)" }
         Write-Host "NSIS install, command, and uninstall checks passed."
     } finally {
