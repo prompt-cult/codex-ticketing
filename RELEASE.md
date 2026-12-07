@@ -9,7 +9,7 @@
 - Local Homebrew tap deployment backed by the repository's `git-veil` vault.
 - Hardened server lifecycle, MCP validation, SQLite concurrency and browser
   origin handling.
-- Windows MSI and WinGet distribution alongside the four platform archives.
+- Windows MSI, NSIS graphical installer, and WinGet distribution alongside the four platform archives.
 - Native Windows PowerShell lifecycle scripts are included in the Windows bundle.
 - Compact session todo view with saved ordering, lazy comments and RFC 8927
   browser-boundary validation.

@@ -69,10 +69,23 @@ jobs:
         shell: pwsh
         run: dotnet tool install --global wix --version 4.0.6
 
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis --no-progress --yes
+
       - name: Build and installation-test MSI
         shell: pwsh
         run: |
           .\scripts\build-msi.ps1 `
+            -PayloadZip .\.tmp\dist\codex-ticketing-windows-amd64.zip `
+            -OutputDirectory release-dist `
+            -ReleaseTag $env:RELEASE_TAG `
+            -InstallationTest
+
+      - name: Build and installation-test NSIS installer
+        shell: pwsh
+        run: |
+          .\scripts\build-nsis.ps1 `
             -PayloadZip .\.tmp\dist\codex-ticketing-windows-amd64.zip `
             -OutputDirectory release-dist `
             -ReleaseTag $env:RELEASE_TAG `
@@ -94,7 +107,7 @@ jobs:
         run: |
           gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -ne 0) { throw "No existing release matched $env:RELEASE_TAG." }
-          $assets = @(Get-ChildItem -Path release-dist -File | Where-Object { $_.Extension -in '.msi', '.zip', '.sha256' } | ForEach-Object { $_.FullName })
+          $assets = @(Get-ChildItem -Path release-dist -File | Where-Object { $_.Extension -in '.msi', '.exe', '.zip', '.sha256' } | ForEach-Object { $_.FullName })
           if ($assets.Count -eq 0) { throw "No Windows release artifacts were produced." }
           & gh release upload $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --clobber @assets
           if ($LASTEXITCODE -ne 0) { throw "Failed to attach Windows release artifacts." }
