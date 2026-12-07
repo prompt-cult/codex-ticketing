@@ -97,8 +97,9 @@ codex-ticketing-serve status
 
 On Windows, use the native lifecycle scripts described in
 [`windows/README.md`](windows/README.md). They manage the bundled Lunet
-runtime, loopback server, PID file, log, and fresh SQLite database without a
-Unix shell.
+runtime, loopback server, PID file, log, and shared SQLite database without a
+Unix shell. The default database is `%USERPROFILE%\.codex\ticketing\tickets.db`;
+the PID file and log live beside it.
 
 ### macOS managed service shim
 

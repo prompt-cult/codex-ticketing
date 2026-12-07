@@ -147,5 +147,5 @@ jobs:
             $ui = Invoke-WebRequest -Uri http://127.0.0.1:8199/ui/test-session/ -TimeoutSec 3
             if ($ui.Content -notmatch 'data-session-id="test-session"') { throw 'UI session marker missing' }
           } finally {
-            .\windows\Stop-CodexTicketing.ps1
+            .\windows\Stop-CodexTicketing.ps1 -Database .tmp\ci-windows.db
           }

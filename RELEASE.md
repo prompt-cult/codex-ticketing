@@ -36,6 +36,9 @@ digest beside each asset:
   (`install|upgrade|status|uninstall|render`) for `org.prompt-cult.codex-ticketing`.
 - `skills/codex-ticketing/serve.sh` — server lifecycle wrapper
   (status/start/stop/restart) with a pid file beside the ticket DB
+- `windows/Start-CodexTicketing.ps1`, `Status-CodexTicketing.ps1`, and
+  `Stop-CodexTicketing.ps1` — native Windows lifecycle with the shared default
+  database at `%USERPROFILE%\.codex\ticketing\tickets.db` and PID beside it
 - `plugin.json`, `mcp.json`, `skills/`, `.agents/plugins/marketplace.json` —
   Codex plugin packaging (local marketplace)
 - `test_mcp_flow.sh` — the full MCP flow test
@@ -52,6 +55,12 @@ cd codex-ticketing-macos
 # MCP:       http://127.0.0.1:8099/mcp  (Streamable HTTP)
 # Flow test: ./test_mcp_flow.sh 8099
 ```
+
+On Windows, run `powershell -ExecutionPolicy Bypass -File
+windows/Start-CodexTicketing.ps1 -Wait`; inspect with the matching `Status`
+script and stop with `Stop`. The default Windows database is
+`%USERPROFILE%\.codex\ticketing\tickets.db`, matching the documented shared
+database used by the Codex plugin.
 
 ## Install as a Codex plugin (local marketplace)
 

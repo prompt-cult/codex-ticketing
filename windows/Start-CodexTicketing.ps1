@@ -1,14 +1,14 @@
 [CmdletBinding()]
 param(
     [int]$Port = 8099,
-    [string]$Database = (Join-Path $env:LOCALAPPDATA 'codex-ticketing\tickets.db'),
+    [string]$Database = (Join-Path $env:USERPROFILE '.codex\ticketing\tickets.db'),
     [string]$RuntimeExecutable,
     [switch]$Wait
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
-$StateRoot = Join-Path $env:LOCALAPPDATA 'codex-ticketing'
+$StateRoot = Split-Path -Parent $Database
 $PidFile = Join-Path $StateRoot 'server.pid'
 $HealthUrl = "http://127.0.0.1:$Port/"
 

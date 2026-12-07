@@ -39,3 +39,17 @@ exposes the same lifecycle commands as a checkout install.
 - `TICKETS_DB` env — exact path (wins over everything)
 - `--repo-local` — `<git repo root>/.ticketing/tickets.db`
 - default — `~/.codex/ticketing/tickets.db` (shared, dir created at startup)
+
+## Windows
+
+The Windows release includes native PowerShell lifecycle scripts and does not
+require a Unix shell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows/Start-CodexTicketing.ps1 -Wait
+powershell -ExecutionPolicy Bypass -File windows/Status-CodexTicketing.ps1
+powershell -ExecutionPolicy Bypass -File windows/Stop-CodexTicketing.ps1
+```
+
+The default Windows path is `%USERPROFILE%\.codex\ticketing\tickets.db`, with
+`server.pid` beside it. Pass `-Database` for an explicitly isolated database.
