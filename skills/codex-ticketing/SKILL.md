@@ -29,6 +29,22 @@ what was decided and why.
 - **Errors**: tools return `{code, message, corrected_call?}`. Re-emit
   `corrected_call` to recover in one call.
 
+## Delegatee implementation standard
+
+The delegatee MUST honestly implement the ticket to a professional standard,
+including writing tests and updating documentation. Use markdown-driven
+development and red-green TDD where appropriate, and follow the repository's
+conventions.
+
+The delegatee may inspect and edit the checkout, run tests, and use `git add`
+to stage a good implementation. It must not commit, push, create a PR, or
+watch/poll CI; the delegator reviews the staged diff, runs the final checks, and
+owns the commit and PR.
+
+After staging, the delegatee must append a short ticket comment reporting
+success or failure, the number of tests added, and any suggested follow-on work
+noticed outside its lane. Keep the comment within the 1000-character limit.
+
 ## Personal global installation
 
 Codex Ticketing is a personal tool shared by all projects and agents on this

@@ -68,7 +68,7 @@ local MCP_VERSION = "2024-11-05"
 local STREAMABLE_HTTP_VERSION = "2025-03-26"
 local SUPPORTED_PROTOCOL_VERSIONS = { STREAMABLE_HTTP_VERSION, MCP_VERSION }
 local SERVER_NAME = "codex-ticketing"
-local SERVER_VERSION = "0.4.4"
+local SERVER_VERSION = "0.4.5"
 
 local EMPTY_OBJECT = setmetatable({}, { __jsontype = "object" })
 
@@ -527,7 +527,14 @@ local RULES_TEXT = table.concat({
     "Subagent rules — obey all of them:",
     "- Read the repo's AGENTS.md if it exists and obey it.",
     "- No commit, no push, no PR creation, no watch/poll of CI.",
-    "- Only run tests and `git add`.",
+    "- You MUST honestly implement the ticket to a professional standard,",
+    "  including writing tests and updating documentation; use markdown-driven",
+    "  development and red-green TDD where appropriate, following repo conventions.",
+    "- When the implementation is good, you may run `git add` to stage it, but",
+    "  never commit or push. The delegator owns review, commit, and PR creation.",
+    "- After staging, append a short ticket comment reporting success or failure,",
+    "  the number of tests added, and any suggested follow-on work noticed outside",
+    "  your lane. Keep the comment within the 1000-character limit.",
     "- No rm/reset/stash — mv to .tmp; no /tmp.",
     "- No issue numbers in committed files, messages, docs, comments.",
     "- EN/CN doc parity for any doc touched.",
