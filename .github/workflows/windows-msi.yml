@@ -71,7 +71,10 @@ jobs:
 
       - name: Install NSIS
         shell: pwsh
-        run: choco install nsis --no-progress --yes
+        run: |
+          choco install nsis --no-progress --yes
+          $env:Path = "C:\Program Files (x86)\NSIS;$env:Path"
+          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Build and installation-test MSI
         shell: pwsh
