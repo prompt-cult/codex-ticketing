@@ -10,8 +10,12 @@ Start a fresh local server and database:
 ```
 
 The default endpoint is `http://127.0.0.1:8099/`. Use `-Port` and `-Database`
-to select another loopback port or SQLite file. The script records the PID
-under `%LOCALAPPDATA%\codex-ticketing`.
+to select another loopback port or SQLite file. The default shared database is
+`%USERPROFILE%\.codex\ticketing\tickets.db`; the PID file is beside it at
+`%USERPROFILE%\.codex\ticketing\server.pid`.
+
+When using `-Database` for an isolated run, pass the same path to `Status` and
+`Stop` so they find the PID beside that database.
 
 Check or stop the managed process:
 

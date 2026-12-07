@@ -1,6 +1,10 @@
 [CmdletBinding()]
-param([string]$StateRoot = (Join-Path $env:LOCALAPPDATA 'codex-ticketing'))
+param(
+    [string]$Database = (Join-Path $env:USERPROFILE '.codex\ticketing\tickets.db'),
+    [string]$StateRoot
+)
 
+if (-not $StateRoot) { $StateRoot = Split-Path -Parent $Database }
 $PidFile = Join-Path $StateRoot 'server.pid'
 if (-not (Test-Path -LiteralPath $PidFile)) {
     Write-Output 'codex-ticketing is not running'

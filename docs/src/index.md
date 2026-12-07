@@ -44,6 +44,20 @@ endpoint to answer. `restart` stops the PID recorded by the selected database
 path before starting the replacement. `status` is read-only and returns a
 non-zero exit status when the service is down.
 
+## Windows lifecycle
+
+Windows releases use the native PowerShell scripts and the same shared default
+database as the installed plugin:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows/Start-CodexTicketing.ps1 -Wait
+powershell -ExecutionPolicy Bypass -File windows/Status-CodexTicketing.ps1
+powershell -ExecutionPolicy Bypass -File windows/Stop-CodexTicketing.ps1
+```
+
+The default database is `%USERPROFILE%\.codex\ticketing\tickets.db` and the
+PID file is beside it. Use `-Database` when intentionally isolating a run.
+
 ## Personal global installation
 
 For the personal-service setup (one shared database for every project and

@@ -90,9 +90,10 @@ shell is required.
 
 The default endpoint is `http://127.0.0.1:8099/`, matching `mcp.json`. Use
 `-Port` and `-Database` when an isolated endpoint or SQLite file is required.
-The Windows wrapper records its PID under `%LOCALAPPDATA%\codex-ticketing` and
-refuses to treat a live PID as healthy unless that PID's configured endpoint
-answers. The portable release also contains `run.cmd` and
+Pass the same `-Database` value to `Status` and `Stop` for that isolated run.
+The default shared database is `%USERPROFILE%\.codex\ticketing\tickets.db`,
+with `server.pid` beside it. The Windows wrapper refuses to treat a live PID
+as healthy unless that PID's configured endpoint answers. The portable release also contains `run.cmd` and
 `codex-ticketing.cmd` for one-shot launches; the PowerShell scripts are the
 managed-server entry point.
 

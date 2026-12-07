@@ -37,3 +37,18 @@ database at once:
 `status` surfaces `address in use` errors recorded in `launchd.log` together
 with the recovery commands; after installing a new release, run `upgrade` so
 launchd's `ProgramArguments` point at the new `run.sh`.
+
+## Windows
+
+The Windows release uses native PowerShell scripts. They share the same
+default port and database contract as the POSIX lifecycle wrapper:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows/Start-CodexTicketing.ps1 -Wait
+powershell -ExecutionPolicy Bypass -File windows/Status-CodexTicketing.ps1
+powershell -ExecutionPolicy Bypass -File windows/Stop-CodexTicketing.ps1
+```
+
+The shared database is `%USERPROFILE%\.codex\ticketing\tickets.db`; the PID
+file is `%USERPROFILE%\.codex\ticketing\server.pid`. `-Database` selects an
+explicit alternate SQLite file, and its PID is kept beside that file.
