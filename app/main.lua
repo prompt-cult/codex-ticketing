@@ -68,7 +68,7 @@ local MCP_VERSION = "2024-11-05"
 local STREAMABLE_HTTP_VERSION = "2025-03-26"
 local SUPPORTED_PROTOCOL_VERSIONS = { STREAMABLE_HTTP_VERSION, MCP_VERSION }
 local SERVER_NAME = "codex-ticketing"
-local SERVER_VERSION = "0.4.5"
+local SERVER_VERSION = "0.4.6"
 
 local EMPTY_OBJECT = setmetatable({}, { __jsontype = "object" })
 
@@ -576,6 +576,15 @@ local HELP_TEXT = table.concat({
     "  from lists; include_deleted=true reveals it).",
     "- ticket_rules -> the DELEGATEE's banner (its second call, after ticket_get).",
     "- ticket_help -> this text.",
+    "",
+    "Delegatee implementation standard: the delegatee MUST honestly implement",
+    "the ticket to a professional standard, including writing tests and updating",
+    "documentation. Use markdown-driven development and red-green TDD where",
+    "appropriate, following repository conventions. The delegatee may inspect",
+    "and edit the checkout, run tests, and use `git add` to stage the work, but",
+    "must not commit, push, create a PR, or watch/poll CI. After staging, it must",
+    "append a short comment reporting success or failure, the number of tests",
+    "added, and suggested follow-on work outside its lane (1000 chars max).",
     "",
     "Session ids: session_id IS the agent session id — one id, no other. MCP",
     "provides no harness session context, so every tool that needs an owner takes",
