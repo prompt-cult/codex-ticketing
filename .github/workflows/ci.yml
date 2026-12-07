@@ -11,13 +11,16 @@ on:
       - 'docs/**'
       - '*.md'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
 
 permissions:
   contents: read
 
 # One CI run at a time per ref; the latest push wins.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -62,7 +65,7 @@ jobs:
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     env:
-      LUNET_VERSION: v0.19.0
+      LUNET_VERSION: v0.21.6
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -110,3 +113,33 @@ jobs:
 
       - name: Full MCP flow test
         run: ./test/test_mcp_flow.sh 8099
+
+  windows-smoke:
+    timeout-minutes: 20
+    runs-on: windows-2025
+    env:
+      LUNET_VERSION: v0.21.6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Download pinned Lunet runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .lunet\${env:LUNET_VERSION} | Out-Null
+          gh release download $env:LUNET_VERSION --repo lua-lunet/lunet --pattern lunet-windows-amd64.zip --dir .tmp --clobber
+          Expand-Archive -LiteralPath .tmp\lunet-windows-amd64.zip -DestinationPath .lunet\${env:LUNET_VERSION} -Force
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Start and smoke-test Windows server
+        shell: pwsh
+        run: |
+          .\windows\Start-CodexTicketing.ps1 -Port 8199 -Database .tmp\ci-windows.db -Wait
+          try {
+            $root = Invoke-WebRequest -Uri http://127.0.0.1:8199/ -TimeoutSec 3
+            if ($root.StatusCode -ne 200) { throw "health endpoint returned $($root.StatusCode)" }
+            $ui = Invoke-WebRequest -Uri http://127.0.0.1:8199/ui/test-session/ -TimeoutSec 3
+            if ($ui.Content -notmatch 'data-session-id="test-session"') { throw 'UI session marker missing' }
+          } finally {
+            .\windows\Stop-CodexTicketing.ps1
+          }

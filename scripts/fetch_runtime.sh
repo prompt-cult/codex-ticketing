@@ -12,7 +12,7 @@
 # asset on the release API (fail-closed: no digest -> abort).
 set -eu
 
-LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
+LUNET_VERSION=${LUNET_VERSION:-v0.21.6}
 LUNET_REPO="lua-lunet/lunet"
 AUTH_HEADER=""
 if [ -n "${GH_TOKEN:-}" ]; then

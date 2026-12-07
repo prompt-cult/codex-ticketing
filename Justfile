@@ -2,11 +2,10 @@
 # bump -> tag -> push -> wait for the verified release -> tap update -> local verify.
 # Tooling logic is typed Teal under tooling/ (see tooling/bootstrap.lua).
 
-lunet_version := env("LUNET_VERSION", "v0.19.0")
+lunet_version := env("LUNET_VERSION", "v0.21.6")
 fetcher := "./scripts/lunet_fetch_release_" + lunet_version + ".lua"
 lunet_bin := if os() == "windows" { ".lunet/" + lunet_version + "/lunet-run.exe" } else { ".lunet/" + lunet_version + "/lunet-run" }
-lua_cmd := `sh -c 'command -v lua 2>/dev/null || command -v luajit 2>/dev/null || true'`
-current := `./tooling/version.lua`
+lua_cmd := env("LUA", "luajit")
 
 default:
     @just --list
@@ -45,10 +44,10 @@ check-shell:
 
 # Fetch the pinned Lunet runtime release and sync types.
 build:
-    @if [ -z "{{lua_cmd}}" ]; then \
+    @command -v "{{lua_cmd}}" >/dev/null 2>&1 || { \
         echo "ERROR: lua or luajit interpreter not found on PATH" >&2; \
         exit 1; \
-    fi
+    }
     @"{{lua_cmd}}" "{{fetcher}}" >/dev/null
     @rm -rf types && cp -r .lunet/{{lunet_version}}/types types
     @echo "Build complete. Lunet runner: {{lunet_bin}}"

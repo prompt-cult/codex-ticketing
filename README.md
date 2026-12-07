@@ -40,7 +40,8 @@ recover in one call.
 
 ## Requirements
 
-- macOS arm64 (or the matching Lunet runtime archive for your platform).
+- macOS arm64, Linux amd64/arm64, or Windows amd64 (the matching Lunet
+  runtime archive is fetched automatically).
 - `lua` or `luajit` available for the fetcher.
 - Node.js 22 and npm for the browser-boundary tooling.
 - Python 3 for the existing SQLite fixture and JSON test helpers.
@@ -93,6 +94,11 @@ Homebrew users can install the packaged release instead:
 brew install prompt-cult/tap/codex-ticketing
 codex-ticketing-serve status
 ```
+
+On Windows, use the native lifecycle scripts described in
+[`windows/README.md`](windows/README.md). They manage the bundled Lunet
+runtime, loopback server, PID file, log, and fresh SQLite database without a
+Unix shell.
 
 ### macOS managed service shim
 
@@ -164,7 +170,7 @@ immutable body, status, or creation id.
 `just embed` builds `codex-ticketing-macos-arm64.run` (in
 `.tmp/dist/codex-ticketing-macos-arm64/`): the app's Lua tree is compiled
 INTO the binary via the official Lunet release SDK
-(`lunet-macos-sdk.tar.gz`, v0.19.0) — `generate_embed_scripts.lua` →
+(`lunet-macos-sdk.tar.gz`, v0.21.6) — `generate_embed_scripts.lua` →
 blob header → `cc` + `liblunet-static.a`. The static core does not include
 the optional extension loaders (`lunet.http`, `sqlite3`, `jsonic`, …), so
 the runtime's `lunet/` loader tree is staged beside the binary (documented
@@ -210,7 +216,7 @@ owner may change status; any session may append comments.
 
 ## Upstream
 
-The Lunet runtime is pinned (currently `v0.19.0`) and fetched via the
+The Lunet runtime is pinned (currently `v0.21.6`) and fetched via the
 official release fetcher (`scripts/lunet_fetch_release_v<version>.lua`,
 SHA-256 verified before extraction). `lua-lunet/lunet-mcp` is the transport
 *reference only* (its Streamable HTTP skeleton inspired `app/main.lua`);

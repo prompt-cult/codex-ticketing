@@ -4,7 +4,7 @@
 --
 -- This file is a TEMPLATE: CI renders it per release as
 --   lunet_fetch_release_<tag>.lua
--- by substituting v0.19.0. Do not hand-edit rendered copies.
+-- by substituting v0.21.6. Do not hand-edit rendered copies.
 --
 -- Result layout (relative to the current working directory):
 --   .lunet/<tag>/lunet-run     (lunet-run.exe on Windows)
@@ -14,7 +14,7 @@
 -- Usage:
 --   lua lunet_fetch_release_<tag>.lua
 --   stdout (last line): the runtime path, e.g. .lunet/v0.7.2/lunet-run
---   All progress/diagnostics go to stderr so task runners can capture stdout:
+--   All progress/diagnostics go to stderr so Makefiles can capture stdout:
 --     LUNET_RUN := $(shell lua lunet_fetch_release_<tag>.lua)
 --
 -- Guarantees:
@@ -31,7 +31,7 @@
 -- certutil on Windows), tar (Windows 10+ ships bsdtar as tar.exe, which also
 -- reads .zip). Runs on Lua 5.1+ and LuaJIT.
 
-local RELEASE_TAG = "v0.19.0"
+local RELEASE_TAG = "v0.21.6"
 local REPO = "lua-lunet/lunet"
 
 local DEST = ".lunet/" .. RELEASE_TAG

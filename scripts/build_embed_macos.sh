@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Build the single-file embedded executable: codex-ticketing-macos-arm64.run
 #
-# Uses the official Lunet release SDK (v0.19.0) to embed the app's Lua tree
+# Uses the official Lunet release SDK (v0.21.6) to embed the app's Lua tree
 # into a native binary (liblunet-static.a). Optional extension loaders
 # (lunet.http, sqlite3, jsonic, …) are NOT in the static core, so the
 # runtime's lunet/ tree is staged beside the .run (documented caveat).
@@ -10,7 +10,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
+LUNET_VERSION=${LUNET_VERSION:-v0.21.6}
 SDK_TGZ="lunet-macos-sdk.tar.gz"
 SDK_DIR=".lunet/${LUNET_VERSION}-sdk"
 DIST=".tmp/dist/codex-ticketing-macos-arm64"

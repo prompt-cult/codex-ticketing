@@ -2,7 +2,7 @@
 
 | Component | Version and source | License | Use in codex-ticketing |
 | --- | --- | --- | --- |
-| [Lunet runtime](https://github.com/lua-lunet/lunet) | pinned v0.19.0, fetched at release/build time (never committed) | MIT OR Apache-2.0 | The runtime that executes `app/main.lua`: HTTP + SQLite drivers, embed SDK used by `scripts/build_embed_macos.sh` |
+| [Lunet runtime](https://github.com/lua-lunet/lunet) | pinned v0.21.6, fetched at release/build time (never committed) | MIT OR Apache-2.0 | The runtime that executes `app/main.lua`: HTTP + SQLite drivers, embed SDK used by `scripts/build_embed_macos.sh` |
 | [jtd-codegen](https://github.com/prompt-cult/json-type-definition-RFC-8927) | pinned `release/0.5.0`, fetched by `just ui-init` | MIT OR Apache-2.0 | Generates `app/web/generated/*.mjs` and `app/generated/tool_*.lua` validators from `schemas/*.jtd.json` |
 | [mdBook](https://github.com/rust-lang/mdBook) | pinned 0.5.4 | MPL-2.0 | Documentation site build (`just docs-serve` / Pages deploy) |
 | [LuaJIT](https://github.com/LuaJIT/LuaJIT) | shipped inside the pinned Lunet runtime archive | MIT | The interpreter the Lunet runtime runs |

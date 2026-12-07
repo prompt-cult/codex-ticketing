@@ -10,13 +10,14 @@
 - Hardened server lifecycle, MCP validation, SQLite concurrency and browser
   origin handling.
 - Windows MSI and WinGet distribution alongside the four platform archives.
+- Native Windows PowerShell lifecycle scripts are included in the Windows bundle.
 - Compact session todo view with saved ordering, lazy comments and RFC 8927
   browser-boundary validation.
 
 A ticketing plugin for Codex agents: immutable tickets, append-only comments,
 status-only mutation, session-scoped ownership — a local MCP server built on
 the upstream [lua-lunet/lunet](https://github.com/lua-lunet/lunet) runtime
-(v0.19.0, fetched and SHA-256 verified), transport adapted from
+(v0.21.6, fetched and SHA-256 verified), transport adapted from
 [lua-lunet/lunet-mcp](https://github.com/lua-lunet/lunet-mcp) as a reference.
 
 ## What's in each archive
@@ -86,7 +87,7 @@ See `docs/src/index.md` for the operator runbook.
 ## 中文
 
 各平台压缩包（`codex-ticketing-<os>-<arch>.tar.gz`，Windows 为 `.zip`）内含：
-`app/` MCP 服务器、上游 lua-lunet/lunet v0.19.0 运行时（含 SQLite 驱动）、
+`app/` MCP 服务器、上游 lua-lunet/lunet v0.21.6 运行时（含 SQLite 驱动）、
 `run.sh`（Windows 为 `run.cmd`）启动脚本、Codex 插件打包文件（plugin.json、
 mcp.json、skills/、marketplace.json）以及完整 MCP 流程测试脚本。每个资产旁
 均附 `.sha256` 校验文件，并包含 `LICENSE-MIT`、`LICENSE-APACHE` 与

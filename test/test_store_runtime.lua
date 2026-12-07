@@ -1,4 +1,4 @@
-local version = os.getenv("LUNET_VERSION") or "v0.19.0"
+local version = os.getenv("LUNET_VERSION") or "v0.21.6"
 package.path = ".lunet/" .. version .. "/?.lua;.lunet/" .. version .. "/?/init.lua;" .. package.path
 package.cpath = ".lunet/" .. version .. "/?.so;" .. package.cpath
 

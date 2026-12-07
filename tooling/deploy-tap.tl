@@ -177,7 +177,7 @@ local function decode_json(path: string): {string: any}
 end
 
 local function runtime_digest(asset: string): string
-   local lunet_version = os.getenv("LUNET_VERSION") or "v0.19.0"
+   local lunet_version = os.getenv("LUNET_VERSION") or "v0.21.6"
    local metadata = ".tmp/dist/" .. asset .. ".release.json"
    fetch("https://api.github.com/repos/lua-lunet/lunet/releases/tags/" .. lunet_version, metadata)
    local release = decode_json(metadata)
@@ -335,7 +335,7 @@ function M.package(platform: string)
    local asset = PLATFORM_ASSETS[platform]
    if asset == nil then error("unknown platform: " .. platform) end
    local version = normalize_version(current_version())
-   local lunet_version = os.getenv("LUNET_VERSION") or "v0.19.0"
+   local lunet_version = os.getenv("LUNET_VERSION") or "v0.21.6"
    local dist = ".tmp/dist"
    local work = dist .. "/stage-" .. platform
    local archive = dist .. "/" .. asset
@@ -374,6 +374,9 @@ function M.package(platform: string)
    run("cp plugin.json mcp.json run.sh README.md README-CN.md LICENSE-MIT LICENSE-APACHE "
       .. "THIRD_PARTY.md " .. shell_quote(work) .. "/")
    run("cp -R skills " .. shell_quote(work .. "/skills"))
+   if directory_exists("windows") then
+      run("cp -R windows " .. shell_quote(work .. "/windows"))
+   end
    ensure_dir(work .. "/scripts")
    ensure_dir(work .. "/.agents/plugins")
    run("cp scripts/launchagent.sh " .. shell_quote(work .. "/scripts/launchagent.sh"))

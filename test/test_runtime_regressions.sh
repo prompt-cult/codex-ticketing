@@ -81,7 +81,7 @@ trap cleanup 0
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-LUNET_VERSION=${LUNET_VERSION:-v0.19.0}
+LUNET_VERSION=${LUNET_VERSION:-v0.21.6}
 LUNET_BIN="$ROOT/.lunet/$LUNET_VERSION/lunet-run"
 [ -x "$LUNET_BIN" ] || { printf 'FAIL Lunet runtime not found at %s\n' "$LUNET_BIN" >&2; exit 1; }
 "$LUNET_BIN" "$ROOT/test/test_store_runtime.lua" "$TEST_DIR/store.db"
