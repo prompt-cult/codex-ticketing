@@ -483,7 +483,7 @@ local function inspect_archive(asset: string, destination: string, version: stri
    print("[verify] " .. asset:match("([^/]+)$") .. ": checksum, payload, and version OK")
 end
 
-local function verify_asset_directory(asset_dir: string, version: string, with_msi: boolean)
+local function verify_asset_directory(asset_dir: string, version: string, with_msi: boolean, with_nsis: boolean)
    for _, name in ipairs(RELEASE_ASSETS) do
       local asset = asset_dir .. "/" .. name
       if not file_exists(asset) then error("missing release asset: " .. asset) end
@@ -495,6 +495,12 @@ local function verify_asset_directory(asset_dir: string, version: string, with_m
       if not file_exists(msi) then error("missing MSI asset: " .. msi) end
       verify_checksum(msi)
       print("[verify] " .. msi:match("([^/]+)$") .. ": checksum OK")
+   end
+   if with_nsis then
+      local nsis = asset_dir .. "/codex-ticketing-" .. version .. "-windows-x86_64-setup.exe"
+      if not file_exists(nsis) then error("missing NSIS asset: " .. nsis) end
+      verify_checksum(nsis)
+      print("[verify] " .. nsis:match("([^/]+)$") .. ": checksum OK")
    end
 end
 
@@ -551,6 +557,7 @@ local function verify_impl(args: {string}, work: string)
    local remote = false
    local smoke = false
    local with_msi = false
+   local with_nsis = false
    local index = 1
    while index <= #args do
       local argument = args[index]
@@ -569,8 +576,11 @@ local function verify_impl(args: {string}, work: string)
       elseif argument == "--with-msi" then
          with_msi = true
          index = index + 1
+      elseif argument == "--with-nsis" then
+         with_nsis = true
+         index = index + 1
       elseif argument == "--help" or argument == "-h" then
-         print("usage: verify_release.sh --tag vX.Y.Z [--asset-dir DIR] [--remote] [--with-msi] [--smoke]")
+         print("usage: verify_release.sh --tag vX.Y.Z [--asset-dir DIR] [--remote] [--with-msi] [--with-nsis] [--smoke]")
          return
       else
          error("unknown verifier argument: " .. argument)
@@ -597,10 +607,15 @@ local function verify_impl(args: {string}, work: string)
          fetch(base .. msi, asset_dir .. "/" .. msi)
          fetch(base .. checksum_name(msi), checksum_path(asset_dir .. "/" .. msi))
       end
+      if with_nsis then
+         local nsis = "codex-ticketing-" .. version .. "-windows-x86_64-setup.exe"
+         fetch(base .. nsis, asset_dir .. "/" .. nsis)
+         fetch(base .. checksum_name(nsis), checksum_path(asset_dir .. "/" .. nsis))
+      end
    end
    if not directory_exists(asset_dir) then error("asset directory not found: " .. asset_dir) end
    remove_tree(".tmp/release-inspect")
-   verify_asset_directory(asset_dir, version, with_msi)
+   verify_asset_directory(asset_dir, version, with_msi, with_nsis)
    if smoke then smoke_host_archive(asset_dir, version, work) end
    print("[verify] release verification passed for " .. tag)
 end
@@ -761,7 +776,7 @@ function M.main(args: {string})
    elseif command == "--help" or command == "-h" then
       print("usage: deploy-tap.lua preflight <tag>")
       print("       deploy-tap.lua package <platform>")
-      print("       deploy-tap.lua verify --tag vX.Y.Z [--asset-dir DIR] [--remote] [--with-msi] [--smoke]")
+      print("       deploy-tap.lua verify --tag vX.Y.Z [--asset-dir DIR] [--remote] [--with-msi] [--with-nsis] [--smoke]")
       print("       deploy-tap.lua <version> [--generate FORMULA_PATH] [--asset-dir DIR]")
    elseif command ~= "" then
       local version = command

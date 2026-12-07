@@ -186,8 +186,8 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          cp .tmp/windows/*.msi .tmp/windows/*.sha256 .tmp/dist/
-          ./scripts/verify_release.sh --tag "$TAG" --asset-dir .tmp/dist --with-msi --smoke
+          cp .tmp/windows/*.msi .tmp/windows/*.msi.sha256 .tmp/windows/*setup.exe .tmp/windows/*setup.exe.sha256 .tmp/dist/
+          ./scripts/verify_release.sh --tag "$TAG" --asset-dir .tmp/dist --with-msi --with-nsis --smoke
 
       - name: Create draft release and upload assets
         env:
@@ -210,7 +210,9 @@ jobs:
             .tmp/dist/codex-ticketing-windows-amd64.zip \
             .tmp/dist/codex-ticketing-windows-amd64.sha256 \
             ".tmp/dist/codex-ticketing-${version}-windows-x86_64.msi" \
-            ".tmp/dist/codex-ticketing-${version}-windows-x86_64.msi.sha256"
+            ".tmp/dist/codex-ticketing-${version}-windows-x86_64.msi.sha256" \
+            ".tmp/dist/codex-ticketing-${version}-windows-x86_64-setup.exe" \
+            ".tmp/dist/codex-ticketing-${version}-windows-x86_64-setup.exe.sha256"
 
       - name: Verify uploaded draft assets
         env:
@@ -219,7 +221,7 @@ jobs:
         run: |
           rm -rf .tmp/published
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir .tmp/published
-          ./scripts/verify_release.sh --tag "$TAG" --asset-dir .tmp/published --with-msi
+          ./scripts/verify_release.sh --tag "$TAG" --asset-dir .tmp/published --with-msi --with-nsis
 
       - name: Publish verified release
         env:
