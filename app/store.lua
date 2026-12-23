@@ -3,7 +3,7 @@
 -- Contract parity with opencode-ticketing v2.2.5 (reference: v2.2.1/ticket.ts):
 --   * ticket body (md_content) is immutable, written once at creation
 --   * comments are append-only, 1000 UTF-8 code points max
---   * the only mutation after creation is status (owner-gated)
+--   * status is owner-gated and ownership can be compare-and-swap adopted
 --   * superseded soft-deletes: deleted=1, hidden from lists, revealed by
 --     include_deleted / includeDeleted
 --   * last_actor stamped on status change
@@ -521,6 +521,44 @@ function store.status(self, args)
     { status, now_ts(), session_id, deleted, id })
   if not ok then
     return nil, error_envelope("E_DB_ERROR", "Database error: " .. error_text(err))
+  end
+  return self.get(self, id), nil
+end
+
+-- Transfer ownership only when the stored owner still matches from_session_id.
+-- The conditional UPDATE is the compare-and-swap point; a stale owner cannot
+-- overwrite a concurrent adoption.
+function store.adopt(self, args)
+  local id = args.id
+  local from_session_id = args.from_session_id
+  local to_session_id = args.to_session_id
+  if not id then
+    return nil, error_envelope("E_NO_TICKET", "ticket_adopt requires 'id' (the ticket number)")
+  end
+  if not from_session_id or from_session_id == "" then
+    return nil, error_envelope("E_ADOPT_MISSING_FROM_SESSION_ID",
+      "ticket_adopt requires a non-empty 'from_session_id'",
+      { id = id, from_session_id = "<fill: current owner session id>", to_session_id = to_session_id })
+  end
+  if not to_session_id or to_session_id == "" then
+    return nil, error_envelope("E_ADOPT_MISSING_TO_SESSION_ID",
+      "ticket_adopt requires a non-empty 'to_session_id'",
+      { id = id, from_session_id = from_session_id, to_session_id = "<fill: new owner session id>" })
+  end
+  local ok, err = sqlite3.exec_params(self.db,
+    "UPDATE ticket SET session_id = ? WHERE id = ? AND session_id = ?",
+    { to_session_id, id, from_session_id })
+  if not ok then
+    return nil, error_envelope("E_DB_ERROR", "Database error: " .. error_text(err))
+  end
+  if ok.affected_rows == 0 then
+    local current = self.get(self, id)
+    if not current then
+      return nil, error_envelope("E_NO_TICKET", "no ticket with number " .. tostring(id), { id = id })
+    end
+    return nil, error_envelope("E_ADOPT_REFUSED",
+      "ticket_adopt refused: ticket " .. tostring(id) .. " is no longer owned by from_session_id",
+      { id = id, from_session_id = current.session_id, to_session_id = to_session_id })
   end
   return self.get(self, id), nil
 end

@@ -409,6 +409,20 @@ local tools = {
         },
     },
     {
+        name = "ticket_adopt",
+        description = "Transfer ticket ownership if from_session_id is still the current owner. This is an atomic compare-and-swap; stale owners are refused.",
+        inputSchema = {
+            type = "object",
+            properties = {
+                id = { type = "integer", description = "Ticket number" },
+                from_session_id = { type = "string", description = "Expected current owner session id" },
+                to_session_id = { type = "string", description = "New owner session id" },
+            },
+            required = { "id", "from_session_id", "to_session_id" },
+            additionalProperties = false,
+        },
+    },
+    {
         name = "ticket_rules",
         description = "The delegatee banner: who you are (DELEGATEE), the immutability law, your only writes, and the standing subagent rules.",
         inputSchema = { type = "object", properties = EMPTY_OBJECT, additionalProperties = false },
@@ -550,8 +564,8 @@ local RULES_TEXT = table.concat({
 local HELP_TEXT = table.concat({
     "codex-ticketing — ticket contract",
     "",
-    "A ticket is an IMMUTABLE record with an APPEND-ONLY comment stream; STATUS is",
-    "the only field that ever changes. One tool per action; each tool's schema",
+    "A ticket body is IMMUTABLE with an APPEND-ONLY comment stream. Status changes",
+    "and ownership transfers use separate guarded tools. One tool per action; each tool's schema",
     "declares its required params:",
     "",
     "- ticket_add todo=\"one-line summary\" session_id=<your session id> [type=…]",
@@ -571,9 +585,12 @@ local HELP_TEXT = table.concat({
     "  write after creation: a SHORT go/no-go note — done / not done / blocked —",
     "  1000 UTF-8 code points max. Any session may append (the author is your session, stamped).",
     "- ticket_status id=N session_id=<OWNER session id> status=<pending|",
-    "  in_progress|completed|cancelled|superseded> -> the ONLY mutation.",
+    "  in_progress|completed|cancelled|superseded> -> set status.",
     "  Owner-gated. Setting superseded marks the old ticket soft-deleted (hidden",
     "  from lists; include_deleted=true reveals it).",
+    "- ticket_adopt id=N from_session_id=<current owner> to_session_id=<new owner>",
+    "  -> atomically transfer ownership only if the current owner still matches.",
+    "  A stale from_session_id is refused; ticket content and history are preserved.",
     "- ticket_rules -> the DELEGATEE's banner (its second call, after ticket_get).",
     "- ticket_help -> this text.",
     "",
@@ -670,6 +687,10 @@ local function handle_tool_call(name, args)
             end
             return envelope_result(err)
         end
+        return ok_result(row_wire(t))
+    elseif name == "ticket_adopt" then
+        local t, err = store.adopt(store, args)
+        if not t then return envelope_result(err) end
         return ok_result(row_wire(t))
     elseif name == "ticket_rules" then
         return { content = {{ type = "text", text = RULES_TEXT }} }
@@ -1183,7 +1204,7 @@ lunet.spawn(function()
         print("Port:     http://" .. host .. ":" .. port)
         print("Endpoints: /mcp, /sse, /message?session=<id>, /")
         print("Tools:     ticket_add, ticket_get, ticket_list, ticket_comment,")
-        print("           ticket_status, ticket_rules, ticket_help, ticket_session_id")
+        print("           ticket_status, ticket_adopt, ticket_rules, ticket_help, ticket_session_id")
     end
 
     while true do

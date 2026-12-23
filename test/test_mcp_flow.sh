@@ -244,4 +244,15 @@ VISIBLE=$(toolcall 28 ticket_list "{\"session_id\":\"$SID_A\"}")
 assert_eq "$(printf '%s\n' "$VISIBLE" | jq -r --argjson id "$TNUM" '.result.content[0].text | fromjson | any(.[]; .id == $id and .deleted == 0)')" "true" "reactivated ticket is not visible"
 echo "superseded ticket reactivated and visible"
 
+echo "== ticket_adopt compare-and-swap ownership =="
+ADOPT_SRC=$(toolcall 29 ticket_add "{\"todo\":\"adoption source\",\"session_id\":\"$SID_A\",\"type\":\"task\"}")
+ADOPT_ID=$(printf '%s\n' "$ADOPT_SRC" | jq -r '.result.content[0].text | fromjson | .id')
+ADOPT=$(toolcall 30 ticket_adopt "{\"id\":$ADOPT_ID,\"from_session_id\":\"$SID_A\",\"to_session_id\":\"$SID_B\"}")
+assert_eq "$(printf '%s\n' "$ADOPT" | jq -r '.result.content[0].text | fromjson | .session_id')" "$SID_B" "ticket adoption owner"
+STALE_ADOPT=$(toolcall 31 ticket_adopt "{\"id\":$ADOPT_ID,\"from_session_id\":\"$SID_A\",\"to_session_id\":\"$SID_A\"}")
+assert_eq "$(jq_ecode "$STALE_ADOPT")" "E_ADOPT_REFUSED" "stale owner adoption code"
+ADOPT_READ=$(toolcall 32 ticket_get "{\"id\":$ADOPT_ID}")
+assert_eq "$(printf '%s\n' "$ADOPT_READ" | jq -r '.result.content[0].text | fromjson | .session_id')" "$SID_B" "failed adoption preserved current owner"
+echo "atomic compare-and-swap ownership ok"
+
 echo "ALL FLOW CHECKS DONE"

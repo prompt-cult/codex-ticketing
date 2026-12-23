@@ -3,7 +3,7 @@
 Ticketing for Codex agents: a plugin that wraps an MCP server (Streamable
 HTTP + legacy SSE, built on the [Lunet](https://github.com/lua-lunet/lunet)
 runtime) exposing ticket tools. Tickets are **immutable records with an
-append-only comment stream; status is the only field that ever changes.**
+append-only comment stream; status and ownership change only through restricted operations.**
 
 Mirrors [opencode-ticketing](https://github.com/prompt-cult/opencode-ticketing)
 v2.2.5-46f95db semantics for Codex's MCP-based plugin model.
@@ -16,7 +16,8 @@ v2.2.5-46f95db semantics for Codex's MCP-based plugin model.
 | `ticket_get` | Read a ticket + its comments |
 | `ticket_list` | Filter by `session_id`, `status`, `type`/`types`, or `all=true` |
 | `ticket_comment` | Append a short go/no-go note (≤1000 chars) |
-| `ticket_status` | The only mutation; owner-gated (`pending\|in_progress\|completed\|cancelled\|superseded`) |
+| `ticket_status` | Set status; owner-gated (`pending\|in_progress\|completed\|cancelled\|superseded`) |
+| `ticket_adopt` | Atomically transfer ownership when `from_session_id` matches the current owner |
 | `ticket_rules` | Delegatee banner |
 | `ticket_help` | Full contract |
 | `ticket_session_id` | Echo your session id |

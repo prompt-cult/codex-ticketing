@@ -78,6 +78,7 @@ function M.run(root: string, mode: string): boolean, string
       { tool = "ticket_list", schema = "tool-ticket-list", module = "tool_ticket_list" },
       { tool = "ticket_comment", schema = "tool-ticket-comment", module = "tool_ticket_comment" },
       { tool = "ticket_status", schema = "tool-ticket-status", module = "tool_ticket_status" },
+      { tool = "ticket_adopt", schema = "tool-ticket-adopt", module = "tool_ticket_adopt" },
       { tool = "ticket_rules", schema = "tool-empty", module = "tool_empty" },
       { tool = "ticket_help", schema = "tool-empty", module = "tool_empty" },
       { tool = "ticket_session_id", schema = "tool-ticket-session-id", module = "tool_ticket_session_id" },
