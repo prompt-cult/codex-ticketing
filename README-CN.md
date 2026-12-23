@@ -3,7 +3,7 @@
 为 Codex 代理提供工单（ticket）系统：一个插件，包裹一个基于
 [Lunet](https://github.com/lua-lunet/lunet) 运行时的 MCP 服务器
 （Streamable HTTP + 兼容 SSE），暴露工单工具。工单是**不可变记录，
-附加只读评论流；status 是唯一可变字段。**
+附加只读评论流；status 和所有者字段仅可通过受限操作变更。**
 
 语义镜像 [opencode-ticketing](https://github.com/prompt-cult/opencode-ticketing)
 v2.2.5-46f95db，适配 Codex 基于 MCP 的插件模型。
@@ -16,7 +16,8 @@ v2.2.5-46f95db，适配 Codex 基于 MCP 的插件模型。
 | `ticket_get` | 读取工单及评论 |
 | `ticket_list` | 按 `session_id`/`status`/`type`/`types` 或 `all=true` 过滤 |
 | `ticket_comment` | 追加简短 go/no-go 备注（≤1000 字符） |
-| `ticket_status` | 唯一变更；所有者授权（`pending\|in_progress\|completed\|cancelled\|superseded`） |
+| `ticket_status` | 设置状态；所有者授权（`pending\|in_progress\|completed\|cancelled\|superseded`） |
+| `ticket_adopt` | 仅当 `from_session_id` 与当前所有者匹配时，原子转移票据所有权 |
 | `ticket_rules` | 被委托者（delegatee）须知 |
 | `ticket_help` | 完整契约 |
 | `ticket_session_id` | 返回你的会话 ID |

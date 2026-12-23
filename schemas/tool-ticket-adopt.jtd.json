@@ -1,0 +1,7 @@
+{
+  "properties": {
+    "id": { "type": "uint32" },
+    "from_session_id": { "type": "string" },
+    "to_session_id": { "type": "string" }
+  }
+}
